@@ -1,0 +1,79 @@
+@import "tailwindcss";
+
+@variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-primary: #4F46E5;
+  --color-primary-dark: #3730A3;
+  --color-secondary: #7C3AED;
+  --color-accent: #EC4899;
+  --color-background: #F5F7FF;
+  --color-surface: #FFFFFF;
+  --color-textprimary: #172033;
+  --color-textsecondary: #64748B;
+  --color-success: #16A34A;
+  --color-warning: #F59E0B;
+  --color-danger: #DC2626;
+  --color-borderlight: #E5E7EB;
+  --color-darkbg: #0F172A;
+  --color-darksurface: #1E293B;
+  --color-darktext: #F8FAFC;
+
+  --font-bangla: var(--font-hind-siliguri), sans-serif;
+  --font-sans: var(--font-inter), var(--font-hind-siliguri), sans-serif;
+
+  --radius-btn: 10px;
+  --radius-input: 12px;
+  --radius-card: 16px;
+  --radius-cardlg: 20px;
+  --radius-modal: 22px;
+  --radius-bottomnav: 18px;
+
+  --shadow-card: 0 4px 20px rgba(15,23,42,0.04);
+  --shadow-bottomnav: 0 -4px 25px rgba(15,23,42,0.08);
+}
+
+@layer base {
+  html {
+    height: 100%;
+    overflow-x: hidden;
+  }
+  body {
+    min-height: 100dvh;
+    background-color: #f5f7ff;
+    color: #172033;
+    -webkit-tap-highlight-color: transparent;
+    font-family: var(--font-inter), var(--font-hind-siliguri), sans-serif;
+    overscroll-behavior-y: auto;
+    transition: background-color 0.3s ease, color 0.3s ease;
+  }
+  .dark body {
+    background-color: #0f172a;
+    color: #f8fafc;
+  }
+  * {
+    -webkit-touch-callout: none;
+  }
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+  .pb-bottomnav { padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
+}
+
+@keyframes slideUp {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modalIn {
+  from { opacity: 0; transform: scale(0.95) translateY(10px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}

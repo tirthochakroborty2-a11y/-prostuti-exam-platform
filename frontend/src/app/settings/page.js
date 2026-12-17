@@ -1,0 +1,274 @@
+"use client";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
+import {
+  Loader2, Lock, Bell, Shield, LogOut, ChevronRight,
+  Sun, Moon, Trash2, Eye, EyeOff, Headphones, Users,
+} from "lucide-react";
+import UserLayout from "@/components/layout/UserLayout";
+import api from "@/lib/api";
+import { useAuth } from "@/contexts/AuthContext";
+import toast from "react-hot-toast";
+import { getErrorMessage } from "@/lib/utils";
+
+export default function SettingsPage() {
+  const router = useRouter();
+  const { user, loading, logout } = useAuth();
+  const [showPasswordForm, setShowPasswordForm] = useState(false);
+  const [pwForm, setPwForm] = useState({ current_password: "", new_password: "", confirm: "" });
+  const [showPw, setShowPw] = useState(false);
+  const [darkMode, setDarkMode] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+    if (!loading && !user) router.replace("/login");
+    // Read current theme
+    if (typeof document !== "undefined") {
+      setDarkMode(document.documentElement.classList.contains("dark"));
+    }
+  }, [loading, user, router]);
+
+  const changePwMutation = useMutation({
+    mutationFn: (payload) => api.put("/user/change-password", payload),
+    onSuccess: () => {
+      toast.success("পাসওয়ার্ড পরিবর্তন সফল! আবার লগইন করুন");
+      setPwForm({ current_password: "", new_password: "", confirm: "" });
+      setShowPasswordForm(false);
+      setTimeout(() => { logout(); router.push("/login"); }, 1500);
+    },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+
+  function submitPassword(e) {
+    e.preventDefault();
+    if (pwForm.new_password !== pwForm.confirm) {
+      toast.error("পাসওয়ার্ড মিলছে না");
+      return;
+    }
+    changePwMutation.mutate({
+      current_password: pwForm.current_password,
+      new_password: pwForm.new_password,
+    });
+  }
+
+  function toggleDarkMode() {
+    const newVal = !darkMode;
+    setDarkMode(newVal);
+    if (newVal) {
+      document.documentElement.classList.add("dark");
+      localStorage.setItem("theme", "dark");
+    } else {
+      document.documentElement.classList.remove("dark");
+      localStorage.setItem("theme", "light");
+    }
+  }
+
+  async function handleLogout() {
+    if (!confirm("লগআউট করবেন?")) return;
+    await logout();
+    router.push("/login");
+  }
+
+  function handleDelete() {
+    if (!confirm("আপনার অ্যাকাউন্ট স্থায়ীভাবে ডিলিট হবে? এই কাজ ফিরিয়ে আনা যাবে না।")) return;
+    toast.error("Account deletion API এখনো তৈরি হয়নি");
+  }
+
+  if (loading || !user) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <Loader2 className="animate-spin text-primary" size={32} />
+      </div>
+    );
+  }
+
+  return (
+    <UserLayout title="সেটিংস">
+      {/* Security */}
+      <div className="bg-white dark:bg-darksurface rounded-card shadow-card border border-slate-100 dark:border-slate-700 overflow-hidden mb-4">
+        <div className="px-5 py-3 border-b border-slate-100 dark:border-slate-700">
+          <h3 className="font-bold flex items-center gap-2 text-sm">
+            <Shield size={16} className="text-primary" /> নিরাপত্তা
+          </h3>
+        </div>
+        <button
+          onClick={() => setShowPasswordForm(!showPasswordForm)}
+          className="w-full px-5 py-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
+              <Lock size={16} className="text-primary" />
+            </div>
+            <div className="text-left">
+              <div className="text-sm font-semibold">পাসওয়ার্ড পরিবর্তন</div>
+              <div className="text-[11px] text-textsecondary">নতুন পাসওয়ার্ড সেট করুন</div>
+            </div>
+          </div>
+          <ChevronRight size={16} className={`text-textsecondary transition-transform ${showPasswordForm ? "rotate-90" : ""}`} />
+        </button>
+
+        {showPasswordForm && (
+          <form onSubmit={submitPassword} className="p-5 border-t border-slate-100 dark:border-slate-700 space-y-3">
+            <div className="relative">
+              <input
+                type={showPw ? "text" : "password"}
+                placeholder="বর্তমান পাসওয়ার্ড"
+                value={pwForm.current_password}
+                onChange={(e) => setPwForm({ ...pwForm, current_password: e.target.value })}
+                required
+                className="w-full h-11 px-4 pr-12 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
+              />
+              <button type="button" onClick={() => setShowPw(!showPw)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-textsecondary">
+                {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
+            <input
+              type={showPw ? "text" : "password"}
+              placeholder="নতুন পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)"
+              value={pwForm.new_password}
+              onChange={(e) => setPwForm({ ...pwForm, new_password: e.target.value })}
+              required
+              className="w-full h-11 px-4 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
+            />
+            <input
+              type={showPw ? "text" : "password"}
+              placeholder="নতুন পাসওয়ার্ড নিশ্চিত করুন"
+              value={pwForm.confirm}
+              onChange={(e) => setPwForm({ ...pwForm, confirm: e.target.value })}
+              required
+              className="w-full h-11 px-4 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
+            />
+            <button type="submit" disabled={changePwMutation.isLoading}
+              className="w-full h-11 rounded-btn bg-primary text-white text-sm font-bold disabled:opacity-60">
+              {changePwMutation.isLoading ? "পরিবর্তন হচ্ছে..." : "পাসওয়ার্ড পরিবর্তন করুন"}
+            </button>
+          </form>
+        )}
+      </div>
+
+      {/* Appearance */}
+      <div className="bg-white dark:bg-darksurface rounded-card shadow-card border border-slate-100 dark:border-slate-700 overflow-hidden mb-4">
+        <div className="px-5 py-3 border-b border-slate-100 dark:border-slate-700">
+          <h3 className="font-bold flex items-center gap-2 text-sm">
+            <Sun size={16} className="text-primary" /> চেহারা
+          </h3>
+        </div>
+        <button
+          onClick={toggleDarkMode}
+          className="w-full px-5 py-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
+              {darkMode ? <Moon size={16} className="text-primary" /> : <Sun size={16} className="text-primary" />}
+            </div>
+            <div className="text-left">
+              <div className="text-sm font-semibold">ডার্ক মোড</div>
+              <div className="text-[11px] text-textsecondary">{darkMode ? "চালু" : "বন্ধ"}</div>
+            </div>
+          </div>
+          <div className={`w-12 h-7 rounded-full relative transition ${darkMode ? "bg-primary" : "bg-slate-300"}`}>
+            <div className={`absolute top-1 w-5 h-5 rounded-full bg-white shadow transition-transform ${darkMode ? "translate-x-6" : "translate-x-1"}`} />
+          </div>
+        </button>
+      </div>
+
+      {/* Quick Links */}
+      <div className="bg-white dark:bg-darksurface rounded-card shadow-card border border-slate-100 dark:border-slate-700 overflow-hidden mb-4">
+        <div className="px-5 py-3 border-b border-slate-100 dark:border-slate-700">
+          <h3 className="font-bold flex items-center gap-2 text-sm">
+            <Bell size={16} className="text-primary" /> অন্যান্য
+          </h3>
+        </div>
+        <a href="/notifications" className="px-5 py-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition border-b border-slate-100 dark:border-slate-700">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
+              <Bell size={16} className="text-primary" />
+            </div>
+            <div className="text-left">
+              <div className="text-sm font-semibold">নোটিফিকেশন</div>
+              <div className="text-[11px] text-textsecondary">সব নোটিফিকেশন দেখুন</div>
+            </div>
+          </div>
+          <ChevronRight size={16} className="text-textsecondary" />
+        </a>
+        <a href="/notices" className="px-5 py-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition border-b border-slate-100 dark:border-slate-700">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
+              <Bell size={16} className="text-primary" />
+            </div>
+            <div className="text-left">
+              <div className="text-sm font-semibold">নোটিশ</div>
+              <div className="text-[11px] text-textsecondary">সাম্প্রতিক নোটিশ</div>
+            </div>
+          </div>
+          <ChevronRight size={16} className="text-textsecondary" />
+        </a>
+        <a href="/faq" className="px-5 py-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition border-b border-slate-100 dark:border-slate-700">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
+              <Shield size={16} className="text-primary" />
+            </div>
+            <div className="text-left">
+              <div className="text-sm font-semibold">সাধারণ প্রশ্ন (FAQ)</div>
+              <div className="text-[11px] text-textsecondary">সাহায্য ও উত্তর</div>
+            </div>
+          </div>
+          <ChevronRight size={16} className="text-textsecondary" />
+        </a>
+        <a href="/custom-exam" className="px-5 py-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition border-b border-slate-100 dark:border-slate-700">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center">
+              <Users size={16} className="text-white" />
+            </div>
+            <div className="text-left">
+              <div className="text-sm font-semibold">Custom Exam</div>
+              <div className="text-[11px] text-textsecondary">নিজে exam বানান ও বন্ধুদের challenge করুন</div>
+            </div>
+          </div>
+          <ChevronRight size={16} className="text-textsecondary" />
+        </a>
+        <a href="/support" className="px-5 py-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
+              <Headphones size={16} className="text-primary" />
+            </div>
+            <div className="text-left">
+              <div className="text-sm font-semibold">সাপোর্ট</div>
+              <div className="text-[11px] text-textsecondary">আমাদের সাথে যোগাযোগ করুন</div>
+            </div>
+          </div>
+          <ChevronRight size={16} className="text-textsecondary" />
+        </a>
+      </div>
+
+      {/* Danger Zone */}
+      <div className="bg-danger/5 border-2 border-danger/30 rounded-card overflow-hidden mb-4">
+        <div className="px-5 py-3 border-b border-danger/20">
+          <h3 className="font-bold text-danger text-sm">বিপদজনক এলাকা</h3>
+        </div>
+        <button onClick={handleDelete}
+          className="w-full px-5 py-4 flex items-center justify-between hover:bg-danger/10 transition">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-danger/10 flex items-center justify-center">
+              <Trash2 size={16} className="text-danger" />
+            </div>
+            <div className="text-left">
+              <div className="text-sm font-semibold text-danger">অ্যাকাউন্ট ডিলিট</div>
+              <div className="text-[11px] text-textsecondary">সব ডেটা মুছে যাবে</div>
+            </div>
+          </div>
+          <ChevronRight size={16} className="text-danger" />
+        </button>
+      </div>
+
+      {/* Logout */}
+      <button onClick={handleLogout}
+        className="w-full h-12 rounded-btn bg-danger text-white text-sm font-bold flex items-center justify-center gap-2 mb-6">
+        <LogOut size={16} /> লগআউট করুন
+      </button>
+    </UserLayout>
+  );
+}

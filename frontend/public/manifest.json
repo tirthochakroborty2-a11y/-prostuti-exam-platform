@@ -1,0 +1,19 @@
+{
+  "name": "Prostuti",
+  "short_name": "Prostuti",
+  "description": "HSC, SSC ও Admission পরীক্ষার প্রস্তুতি প্ল্যাটফর্ম",
+  "start_url": "/home",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F5F7FF",
+  "theme_color": "#4F46E5",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
