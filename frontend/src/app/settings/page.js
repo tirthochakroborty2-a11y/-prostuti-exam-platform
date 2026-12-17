@@ -4,9 +4,10 @@ import { useRouter } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
 import {
   Loader2, Lock, Bell, Shield, LogOut, ChevronRight,
-  Sun, Moon, Trash2, Eye, EyeOff, Headphones, Users,
+  Sun, Moon, Trash2, Eye, EyeOff, Headphones, Users, AlertTriangle,
 } from "lucide-react";
 import UserLayout from "@/components/layout/UserLayout";
+import Modal from "@/components/common/Modal";
 import api from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import toast from "react-hot-toast";
@@ -19,12 +20,12 @@ export default function SettingsPage() {
   const [pwForm, setPwForm] = useState({ current_password: "", new_password: "", confirm: "" });
   const [showPw, setShowPw] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
-  const [mounted, setMounted] = useState(false);
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
     if (!loading && !user) router.replace("/login");
-    // Read current theme
     if (typeof document !== "undefined") {
       setDarkMode(document.documentElement.classList.contains("dark"));
     }
@@ -65,14 +66,15 @@ export default function SettingsPage() {
     }
   }
 
-  async function handleLogout() {
-    if (!confirm("লগআউট করবেন?")) return;
+  async function handleLogoutConfirm() {
+    setLoggingOut(true);
     await logout();
+    toast.success("লগআউট সফল");
     router.push("/login");
   }
 
-  function handleDelete() {
-    if (!confirm("আপনার অ্যাকাউন্ট স্থায়ীভাবে ডিলিট হবে? এই কাজ ফিরিয়ে আনা যাবে না।")) return;
+  function handleDeleteConfirm() {
+    setShowDeleteModal(false);
     toast.error("Account deletion API এখনো তৈরি হয়নি");
   }
 
@@ -249,7 +251,7 @@ export default function SettingsPage() {
         <div className="px-5 py-3 border-b border-danger/20">
           <h3 className="font-bold text-danger text-sm">বিপদজনক এলাকা</h3>
         </div>
-        <button onClick={handleDelete}
+        <button onClick={() => setShowDeleteModal(true)}
           className="w-full px-5 py-4 flex items-center justify-between hover:bg-danger/10 transition">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg bg-danger/10 flex items-center justify-center">
@@ -265,10 +267,78 @@ export default function SettingsPage() {
       </div>
 
       {/* Logout */}
-      <button onClick={handleLogout}
+      <button onClick={() => setShowLogoutModal(true)}
         className="w-full h-12 rounded-btn bg-danger text-white text-sm font-bold flex items-center justify-center gap-2 mb-6">
         <LogOut size={16} /> লগআউট করুন
       </button>
+
+      {/* ⭐ LOGOUT MODAL */}
+      <Modal
+        open={showLogoutModal}
+        onClose={() => !loggingOut && setShowLogoutModal(false)}
+        icon={<LogOut size={28} />}
+        title="লগআউট করবেন?"
+        subtitle="আপনি কি নিশ্চিত যে আপনি লগআউট করতে চান?"
+      >
+        <div className="bg-primary/5 border border-primary/20 rounded-xl p-3 mb-4 flex items-start gap-2">
+          <Shield size={16} className="text-primary shrink-0 mt-0.5" />
+          <div className="text-xs text-textsecondary leading-relaxed">
+            লগআউট করার পর আবার লগইন করতে হবে। আপনার সব ডেটা সুরক্ষিত থাকবে।
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            onClick={() => setShowLogoutModal(false)}
+            disabled={loggingOut}
+            className="h-12 rounded-xl bg-slate-100 dark:bg-slate-700 text-sm font-semibold text-textprimary dark:text-darktext hover:bg-slate-200 transition disabled:opacity-50"
+          >
+            ফিরে যান
+          </button>
+          <button
+            onClick={handleLogoutConfirm}
+            disabled={loggingOut}
+            className="h-12 rounded-xl bg-gradient-to-r from-danger to-red-600 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-lg shadow-danger/30 disabled:opacity-60"
+          >
+            {loggingOut ? (
+              <><Loader2 size={16} className="animate-spin" /> লগআউট হচ্ছে...</>
+            ) : (
+              <><LogOut size={16} /> লগআউট করুন</>
+            )}
+          </button>
+        </div>
+      </Modal>
+
+      {/* ⭐ DELETE MODAL */}
+      <Modal
+        open={showDeleteModal}
+        onClose={() => setShowDeleteModal(false)}
+        icon={<AlertTriangle size={28} />}
+        title="অ্যাকাউন্ট ডিলিট করবেন?"
+        subtitle="এই কাজ ফিরিয়ে আনা যাবে না"
+      >
+        <div className="bg-danger/10 border-2 border-danger/30 rounded-xl p-3 mb-4">
+          <div className="text-xs text-danger font-bold mb-1">⚠️ সতর্কতা!</div>
+          <div className="text-xs text-textsecondary leading-relaxed">
+            আপনার সব পরীক্ষা, ফলাফল, প্রোফাইল এবং সব ডেটা স্থায়ীভাবে মুছে যাবে। এই কাজ ফিরিয়ে আনা সম্ভব নয়।
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            onClick={() => setShowDeleteModal(false)}
+            className="h-12 rounded-xl bg-slate-100 dark:bg-slate-700 text-sm font-semibold text-textprimary dark:text-darktext hover:bg-slate-200 transition"
+          >
+            বাতিল
+          </button>
+          <button
+            onClick={handleDeleteConfirm}
+            className="h-12 rounded-xl bg-gradient-to-r from-danger to-red-600 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-lg shadow-danger/30"
+          >
+            <Trash2 size={16} /> ডিলিট করুন
+          </button>
+        </div>
+      </Modal>
     </UserLayout>
   );
 }

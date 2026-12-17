@@ -1,11 +1,14 @@
 "use client";
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard, Users, BookOpen, FileQuestion, Flag,
   Bell, Headphones, Settings, LogOut, X, Filter,
+  Shield, Loader2,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import Modal from "@/components/common/Modal";
 import toast from "react-hot-toast";
 
 const items = [
@@ -23,8 +26,11 @@ export default function AdminSidebar({ open, onClose }) {
   const pathname = usePathname();
   const router = useRouter();
   const { logout, user } = useAuth();
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
-  async function handleLogout() {
+  async function handleLogoutConfirm() {
+    setLoggingOut(true);
     await logout();
     toast.success("লগআউট সফল");
     router.push("/login/admin");
@@ -86,13 +92,50 @@ export default function AdminSidebar({ open, onClose }) {
             </div>
           </div>
           <button
-            onClick={handleLogout}
+            onClick={() => setShowLogoutModal(true)}
             className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-danger/10 text-danger text-sm font-medium hover:bg-danger/20 transition"
           >
             <LogOut size={16} /> লগআউট
           </button>
         </div>
       </aside>
+
+      {/* Logout Modal */}
+      <Modal
+        open={showLogoutModal}
+        onClose={() => !loggingOut && setShowLogoutModal(false)}
+        icon={<LogOut size={28} />}
+        title="লগআউট করবেন?"
+        subtitle="আপনি কি নিশ্চিত যে আপনি লগআউট করতে চান?"
+      >
+        <div className="bg-primary/5 border border-primary/20 rounded-xl p-3 mb-4 flex items-start gap-2">
+          <Shield size={16} className="text-primary shrink-0 mt-0.5" />
+          <div className="text-xs text-textsecondary leading-relaxed">
+            লগআউট করার পর আবার লগইন করতে হবে।
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            onClick={() => setShowLogoutModal(false)}
+            disabled={loggingOut}
+            className="h-12 rounded-xl bg-slate-100 dark:bg-slate-700 text-sm font-semibold text-textprimary dark:text-darktext hover:bg-slate-200 transition disabled:opacity-50"
+          >
+            ফিরে যান
+          </button>
+          <button
+            onClick={handleLogoutConfirm}
+            disabled={loggingOut}
+            className="h-12 rounded-xl bg-gradient-to-r from-danger to-red-600 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-lg shadow-danger/30 disabled:opacity-60"
+          >
+            {loggingOut ? (
+              <><Loader2 size={16} className="animate-spin" /> লগআউট হচ্ছে...</>
+            ) : (
+              <><LogOut size={16} /> লগআউট করুন</>
+            )}
+          </button>
+        </div>
+      </Modal>
     </>
   );
 }
