@@ -20,9 +20,21 @@ const app = express();
 app.set("trust proxy", 1);
 
 app.use(helmet());
+const allowedOrigins = [
+  process.env.FRONTEND_URL,
+  "https://prostuti.icu",
+  "https://www.prostuti.icu",
+  "http://localhost:3000",
+].filter(Boolean);
+
 app.use(
   cors({
-    origin: true,
+    origin: function (origin, callback) {
+      if (!origin) return callback(null, true); // mobile apps, curl
+      if (allowedOrigins.includes(origin)) return callback(null, true);
+      console.log("CORS blocked:", origin);
+      return callback(new Error("Not allowed by CORS"));
+    },
     credentials: true,
   })
 );
