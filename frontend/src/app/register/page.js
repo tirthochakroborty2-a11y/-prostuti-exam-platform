@@ -70,7 +70,7 @@ export default function RegisterPage() {
         password: form.password,
       });
       toast.success("রেজিস্ট্রেশন সফল! OTP পাঠানো হয়েছে।");
-      sessionStorage.setItem("verify_email", form.email.trim().toLowerCase());
+      localStorage.setItem("verify_email", form.email.trim().toLowerCase());
       router.push("/otp-verify?purpose=verify");
     } catch (err) {
       toast.error(getErrorMessage(err));

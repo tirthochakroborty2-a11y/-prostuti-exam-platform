@@ -28,8 +28,8 @@ export default function ForgotPasswordPage() {
       toast.success("OTP পাঠানো হয়েছে আপনার ইমেইলে");
 
       // Clear old data
-      sessionStorage.removeItem("reset_token");
-      sessionStorage.setItem("verify_email", email.trim().toLowerCase());
+      localStorage.removeItem("reset_token");
+      localStorage.setItem("verify_email", email.trim().toLowerCase());
 
       router.push("/otp-verify?purpose=reset");
     } catch (err) {

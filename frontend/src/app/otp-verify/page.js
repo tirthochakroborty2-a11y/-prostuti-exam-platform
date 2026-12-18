@@ -21,7 +21,7 @@ function OtpVerifyContent() {
   const inputs = useRef([]);
 
   useEffect(() => {
-    const email = sessionStorage.getItem("verify_email");
+    const email = localStorage.getItem("verify_email");
     if (!email) router.replace("/login");
     // Focus first box on mount
     setTimeout(() => inputs.current[0]?.focus(), 100);
@@ -74,7 +74,7 @@ function OtpVerifyContent() {
       const res = await api.post("/auth/verify-otp", { email, otp: code, purpose });
 
       if (purpose === "reset") {
-        sessionStorage.setItem("reset_token", res.data.data.reset_token);
+        localStorage.setItem("reset_token", res.data.data.reset_token);
         toast.success("OTP সঠিক — নতুন পাসওয়ার্ড দিন");
         router.push("/reset-password");
       } else {
@@ -83,7 +83,7 @@ function OtpVerifyContent() {
         if (data.auto_login && data.access_token) {
           login(data.user, data.access_token, data.refresh_token);
           toast.success("ইমেইল ভেরিফাই সফল! স্বাগতম 🎉");
-          sessionStorage.removeItem("verify_email");
+          localStorage.removeItem("verify_email");
           router.push("/home");
         } else {
           // Fallback
@@ -153,6 +153,17 @@ function OtpVerifyContent() {
             {resending ? "পাঠানো হচ্ছে..." : "OTP পুনরায় পাঠান"}
           </button>
         )}
+      </div>
+      <div className="text-center mt-3 text-[12px] text-textsecondary">
+        <button
+          onClick={() => {
+            localStorage.removeItem("verify_email");
+            router.push("/login");
+          }}
+          className="hover:underline"
+        >
+          ← লগইন পেজে ফিরে যান
+        </button>
       </div>
 
       <div className="mt-3 flex items-center justify-center gap-1.5 text-[11.5px] font-semibold text-textsecondary">

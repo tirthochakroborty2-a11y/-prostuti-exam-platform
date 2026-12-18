@@ -16,7 +16,7 @@ export default function ResetPasswordPage() {
   const [form, setForm] = useState({ password: "", confirmPassword: "" });
 
   useEffect(() => {
-    if (!sessionStorage.getItem("reset_token")) router.replace("/forgot-password");
+    if (!localStorage.getItem("reset_token")) router.replace("/forgot-password");
   }, [router]);
 
   function onChange(e) {
@@ -40,11 +40,11 @@ export default function ResetPasswordPage() {
     if (!validate()) return;
     setLoading(true);
     try {
-      const reset_token = sessionStorage.getItem("reset_token");
+      const reset_token = localStorage.getItem("reset_token");
       await api.post("/auth/reset-password", { reset_token, password: form.password });
       toast.success("পাসওয়ার্ড পরিবর্তন সফল! লগইন করুন");
-      sessionStorage.removeItem("reset_token");
-      sessionStorage.removeItem("verify_email");
+      localStorage.removeItem("reset_token");
+      localStorage.removeItem("verify_email");
       router.push("/login");
     } catch (err) {
       toast.error(getErrorMessage(err));

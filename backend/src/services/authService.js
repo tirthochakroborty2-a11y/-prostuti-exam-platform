@@ -209,11 +209,22 @@ async function loginUser({ email, password }, req) {
 
 async function forgotPassword({ email }) {
   const user = await findUserByEmail(email);
-  if (user) {
-    await createOtp(email, "reset", user.id);
+  
+  if (!user) {
+    const err = new Error("এই ইমেইল দিয়ে কোনো অ্যাকাউন্ট নেই। আগে রেজিস্ট্রেশন করুন।");
+    err.status = 404;
+    throw err;
   }
+  
+  if (!user.is_verified) {
+    const err = new Error("আপনার ইমেইল এখনো ভেরিফাই হয়নি। আগে OTP ভেরিফাই করুন।");
+    err.status = 403;
+    throw err;
+  }
+  
+  await createOtp(email, "reset", user.id);
   return {
-    message: "যদি অ্যাকাউন্ট থাকে, OTP পাঠানো হয়েছে",
+    message: "OTP পাঠানো হয়েছে",
   };
 }
 
