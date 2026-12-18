@@ -28,7 +28,7 @@ api.interceptors.response.use(
     const original = error.config;
 
     // Network error — backend cold start or offline
-    if (error.code === "ECONNABORTED" || error.message === "Network Error") {
+    if (error.code === "ECONNABORTED") {
       const enhancedError = new Error(
         "সার্ভার সাড়া দিচ্ছে না — একটু অপেক্ষা করুন বা আবার চেষ্টা করুন"
       );
