@@ -217,9 +217,12 @@ async function forgotPassword({ email }) {
   }
   
   if (!user.is_verified) {
-    const err = new Error("আপনার ইমেইল এখনো ভেরিফাই হয়নি। আগে OTP ভেরিফাই করুন।");
-    err.status = 403;
-    throw err;
+    // Unverified — send verification OTP instead
+    await createOtp(email, "verify", user.id);
+    return {
+      message: "আপনার ইমেইল এখনো verify হয়নি। নতুন OTP পাঠানো হয়েছে।",
+      needs_verification: true,
+    };
   }
   
   await createOtp(email, "reset", user.id);

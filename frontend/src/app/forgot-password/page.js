@@ -24,16 +24,31 @@ export default function ForgotPasswordPage() {
     }
     setLoading(true);
     try {
-      await api.post("/auth/forgot-password", { email: email.trim().toLowerCase() });
-      toast.success("OTP পাঠানো হয়েছে আপনার ইমেইলে");
+      const res = await api.post("/auth/forgot-password", {
+        email: email.trim().toLowerCase(),
+      });
 
-      // Clear old data
-      localStorage.removeItem("reset_token");
-      localStorage.setItem("verify_email", email.trim().toLowerCase());
+      const data = res.data.data;
 
-      router.push("/otp-verify?purpose=reset");
+      if (data.needs_verification) {
+        // Unverified email — redirect to OTP verify (verify purpose)
+        toast.success("নতুন OTP পাঠানো হয়েছে। আগে ইমেইল verify করুন।");
+        localStorage.setItem("verify_email", email.trim().toLowerCase());
+        router.push("/otp-verify?purpose=verify");
+      } else {
+        toast.success("OTP পাঠানো হয়েছে আপনার ইমেইলে");
+        localStorage.removeItem("reset_token");
+        localStorage.setItem("verify_email", email.trim().toLowerCase());
+        router.push("/otp-verify?purpose=reset");
+      }
     } catch (err) {
-      toast.error(getErrorMessage(err));
+      // Check if error has response
+      if (err?.response?.data?.message) {
+        toast.error(err.response.data.message);
+        setError(err.response.data.message);
+      } else {
+        toast.error(getErrorMessage(err));
+      }
     } finally {
       setLoading(false);
     }
