@@ -71,7 +71,7 @@ export default function RegisterPage() {
       });
       toast.success("রেজিস্ট্রেশন সফল! OTP পাঠানো হয়েছে।");
       localStorage.setItem("verify_email", form.email.trim().toLowerCase());
-      router.push("/otp-verify?purpose=verify");
+      router.push(`/otp-verify?purpose=verify&email=${encodeURIComponent(form.email.trim().toLowerCase())}`);
     } catch (err) {
       toast.error(getErrorMessage(err));
     } finally {

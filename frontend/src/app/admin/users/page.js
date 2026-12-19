@@ -134,11 +134,18 @@ function UsersContent() {
                     <td className="px-4 py-3 text-center font-medium">{u.exam_count}</td>
                     <td className="px-4 py-3 text-center font-bold text-primary">{u.total_score}</td>
                     <td className="px-4 py-3">
-                      <span className={`px-2 py-1 rounded text-xs font-medium ${
-                        u.status === "active" ? "bg-success/10 text-success" : "bg-danger/10 text-danger"
-                      }`}>
-                        {u.status === "active" ? "সক্রিয়" : "ব্লকড"}
-                      </span>
+                      <div className="flex flex-col gap-1">
+                        <span className={`px-2 py-1 rounded text-xs font-medium w-fit ${
+                          u.status === "active" ? "bg-success/10 text-success" : "bg-danger/10 text-danger"
+                        }`}>
+                          {u.status === "active" ? "সক্রিয়" : "ব্লকড"}
+                        </span>
+                        <span className={`px-2 py-1 rounded text-[10px] font-medium w-fit ${
+                          u.is_verified ? "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400" : "bg-warning/10 text-warning"
+                        }`}>
+                          {u.is_verified ? "✓ ভেরিফাইড" : "✗ আনভেরিফাইড"}
+                        </span>
+                      </div>
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-1">

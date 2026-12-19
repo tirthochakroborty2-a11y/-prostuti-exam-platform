@@ -71,7 +71,7 @@ export default function AdminDashboardPage() {
       value: data.active_users,
       icon: CheckCircle2,
       gradient: "from-success to-primary",
-      sub: `${data.blocked_users} ব্লকড`,
+      sub: `${data.blocked_users} ব্লকড · ${data.unverified_users || 0} আনভেরিফাইড`,
       href: "/admin/users?status=active",
       iconBg: "bg-success/10",
       iconColor: "text-success",

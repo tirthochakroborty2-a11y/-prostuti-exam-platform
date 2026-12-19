@@ -20,6 +20,8 @@ async function dashboard(req, res, next) {
     const newThisWeek = users.filter((u) => u.created_at >= weekAgo).length;
     const activeUsers = users.filter((u) => u.status === "active").length;
     const blockedUsers = users.filter((u) => u.status === "blocked").length;
+    const unverifiedUsers = users.filter((u) => !u.is_verified).length;
+    const verifiedUsers = users.filter((u) => u.is_verified).length;
     const publishedExams = exams.filter((e) => e.status === "published").length;
     const draftExams = exams.filter((e) => e.status === "draft").length;
     const avgScore =
@@ -33,6 +35,8 @@ async function dashboard(req, res, next) {
         total_users: users.length,
         active_users: activeUsers,
         blocked_users: blockedUsers,
+        unverified_users: unverifiedUsers,
+        verified_users: verifiedUsers,
         new_users_this_week: newThisWeek,
         total_exams: exams.length,
         published_exams: publishedExams,

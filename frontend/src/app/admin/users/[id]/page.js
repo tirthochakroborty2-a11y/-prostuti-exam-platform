@@ -98,9 +98,13 @@ function UserDetailContent() {
               <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-bold">
                 {user.role === "super_admin" ? "সুপার অ্যাডমিন" : user.role === "admin" ? "অ্যাডমিন" : "ইউজার"}
               </span>
-              {user.is_verified && (
-                <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-bold flex items-center gap-1">
+              {user.is_verified ? (
+                <span className="px-2 py-0.5 rounded-full bg-success/30 text-white text-[10px] font-bold flex items-center gap-1">
                   <CheckCircle2 size={10} /> ভেরিফাইড
+                </span>
+              ) : (
+                <span className="px-2 py-0.5 rounded-full bg-warning/40 text-white text-[10px] font-bold">
+                  ✗ আনভেরিফাইড
                 </span>
               )}
               {isBlocked && (

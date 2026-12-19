@@ -22,27 +22,27 @@ export default function ForgotPasswordPage() {
       setError("সঠিক ইমেইল দিন");
       return;
     }
+    const cleanedEmail = email.trim().toLowerCase();
     setLoading(true);
     try {
       const res = await api.post("/auth/forgot-password", {
-        email: email.trim().toLowerCase(),
+        email: cleanedEmail,
       });
 
       const data = res.data.data;
 
+      // Save in localStorage
+      localStorage.setItem("verify_email", cleanedEmail);
+
       if (data.needs_verification) {
-        // Unverified email — redirect to OTP verify (verify purpose)
         toast.success("নতুন OTP পাঠানো হয়েছে। আগে ইমেইল verify করুন।");
-        localStorage.setItem("verify_email", email.trim().toLowerCase());
-        router.push("/otp-verify?purpose=verify");
+        router.push(`/otp-verify?purpose=verify&email=${encodeURIComponent(cleanedEmail)}`);
       } else {
         toast.success("OTP পাঠানো হয়েছে আপনার ইমেইলে");
         localStorage.removeItem("reset_token");
-        localStorage.setItem("verify_email", email.trim().toLowerCase());
-        router.push("/otp-verify?purpose=reset");
+        router.push(`/otp-verify?purpose=reset&email=${encodeURIComponent(cleanedEmail)}`);
       }
     } catch (err) {
-      // Check if error has response
       if (err?.response?.data?.message) {
         toast.error(err.response.data.message);
         setError(err.response.data.message);

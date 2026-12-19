@@ -13,19 +13,27 @@ function OtpVerifyContent() {
   const router = useRouter();
   const params = useSearchParams();
   const purpose = params.get("purpose") || "verify";
+  const urlEmail = params.get("email"); // ← URL থেকে email
   const { login } = useAuth();
   const [otp, setOtp] = useState(["", "", "", "", "", ""]);
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
   const [countdown, setCountdown] = useState(60);
   const inputs = useRef([]);
+  const [email, setEmail] = useState("");
 
   useEffect(() => {
-    const email = localStorage.getItem("verify_email");
-    if (!email) router.replace("/login");
-    // Focus first box on mount
+    // Priority: URL email > localStorage
+    const storedEmail = urlEmail || localStorage.getItem("verify_email");
+    if (!storedEmail) {
+      router.replace("/login");
+      return;
+    }
+    setEmail(storedEmail);
+    // Sync to localStorage for future
+    localStorage.setItem("verify_email", storedEmail);
     setTimeout(() => inputs.current[0]?.focus(), 100);
-  }, [router]);
+  }, [router, urlEmail]);
 
   useEffect(() => {
     if (countdown <= 0) return;
@@ -68,17 +76,28 @@ function OtpVerifyContent() {
       toast.error("৬ ডিজিট OTP দিন");
       return;
     }
+
+    const emailToUse = urlEmail || localStorage.getItem("verify_email");
+    if (!emailToUse) {
+      toast.error("ইমেইল পাওয়া যায়নি — আবার চেষ্টা করুন");
+      router.replace("/forgot-password");
+      return;
+    }
+
     setLoading(true);
     try {
-      const email = sessionStorage.getItem("verify_email");
-      const res = await api.post("/auth/verify-otp", { email, otp: code, purpose });
+      const res = await api.post("/auth/verify-otp", {
+        email: emailToUse,
+        otp: code,
+        purpose,
+      });
 
       if (purpose === "reset") {
         localStorage.setItem("reset_token", res.data.data.reset_token);
         toast.success("OTP সঠিক — নতুন পাসওয়ার্ড দিন");
-        router.push("/reset-password");
+        router.push(`/reset-password?email=${encodeURIComponent(emailToUse)}`);
       } else {
-        // Auto-login (backend থেকে token সহ user এসেছে)
+        // Auto-login
         const data = res.data.data;
         if (data.auto_login && data.access_token) {
           login(data.user, data.access_token, data.refresh_token);
@@ -86,15 +105,13 @@ function OtpVerifyContent() {
           localStorage.removeItem("verify_email");
           router.push("/home");
         } else {
-          // Fallback
           toast.success("ইমেইল ভেরিফাই সফল! এখন লগইন করুন");
-          sessionStorage.removeItem("verify_email");
+          localStorage.removeItem("verify_email");
           router.push("/login");
         }
       }
     } catch (err) {
       toast.error(getErrorMessage(err));
-      // Clear OTP on error so user can enter new one
       clearOtp();
     } finally {
       setLoading(false);
@@ -102,13 +119,22 @@ function OtpVerifyContent() {
   }
 
   async function resend() {
+    const emailToUse = urlEmail || localStorage.getItem("verify_email");
+    if (!emailToUse) {
+      toast.error("ইমেইল পাওয়া যায়নি");
+      return;
+    }
+
     setResending(true);
     try {
-      const email = sessionStorage.getItem("verify_email");
-      await api.post("/auth/forgot-password", { email });
+      if (purpose === "reset") {
+        await api.post("/auth/forgot-password", { email: emailToUse });
+      } else {
+        await api.post("/auth/resend-verify-otp", { email: emailToUse });
+      }
       toast.success("নতুন OTP পাঠানো হয়েছে");
       setCountdown(60);
-      clearOtp(); // Clear old OTP boxes
+      clearOtp();
     } catch (err) {
       toast.error(getErrorMessage(err));
     } finally {
@@ -122,6 +148,12 @@ function OtpVerifyContent() {
       title2="ভেরিফিকেশন"
       subtitle="আপনার ইমেইলে পাঠানো ৬ ডিজিটের কোডটি নিচে লিখুন"
     >
+      {email && (
+        <div className="mb-4 p-3 rounded-xl bg-primary/5 border border-primary/20 text-center">
+          <div className="text-[11px] text-textsecondary mb-0.5">OTP পাঠানো হয়েছে</div>
+          <div className="text-sm font-bold text-primary break-all">{email}</div>
+        </div>
+      )}
       <form onSubmit={onSubmit}>
         <div className="flex justify-between gap-2 mb-5" onPaste={handlePaste}>
           {otp.map((d, i) => (
@@ -154,6 +186,7 @@ function OtpVerifyContent() {
           </button>
         )}
       </div>
+
       <div className="text-center mt-3 text-[12px] text-textsecondary">
         <button
           onClick={() => {
