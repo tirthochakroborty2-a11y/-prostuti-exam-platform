@@ -152,11 +152,15 @@ export default function CreateQuestionPage() {
                   required
                   value={form.class_id}
                   onChange={(e) => {
-                    update("class_id", e.target.value);
-                    update("group_id", "");
-                    update("subject_id", "");
-                    update("part_id", "");
-                    update("chapter_id", "");
+                    const val = e.target.value;
+                    setForm((prev) => ({
+                      ...prev,
+                      class_id: val,
+                      group_id: "",
+                      subject_id: "",
+                      part_id: "",
+                      chapter_id: "",
+                    }));
                   }}
                   className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
                 >
@@ -171,9 +175,13 @@ export default function CreateQuestionPage() {
                 <select
                   value={form.group_id}
                   onChange={(e) => {
-                    update("group_id", e.target.value);
-                    update("subject_id", "");
-                    update("part_id", "");
+                    const val = e.target.value;
+                    setForm((prev) => ({
+                      ...prev,
+                      group_id: val,
+                      subject_id: "",
+                      part_id: "",
+                    }));
                   }}
                   disabled={!form.class_id}
                   className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm disabled:opacity-50"
@@ -190,9 +198,13 @@ export default function CreateQuestionPage() {
                   required
                   value={form.subject_id}
                   onChange={(e) => {
-                    update("subject_id", e.target.value);
-                    update("part_id", "");
-                    update("chapter_id", "");
+                    const val = e.target.value;
+                    setForm((prev) => ({
+                      ...prev,
+                      subject_id: val,
+                      part_id: "",
+                      chapter_id: "",
+                    }));
                   }}
                   disabled={!form.class_id}
                   className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm disabled:opacity-50"

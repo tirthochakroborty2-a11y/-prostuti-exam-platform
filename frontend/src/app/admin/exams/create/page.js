@@ -264,7 +264,17 @@ export default function CreateExamPage() {
               <select
                 required
                 value={form.class_id}
-                onChange={(e) => { update("class_id", e.target.value); resetDeps("class"); }}
+                onChange={(e) => {
+                    const val = e.target.value;
+                    setForm((prev) => ({
+                      ...prev,
+                      class_id: val,
+                      group_id: "",
+                      subject_id: "",
+                      part_id: "",
+                      chapter_id: "",
+                    }));
+                  }}
                 className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
               >
                 <option value="">নির্বাচন করুন</option>
@@ -275,7 +285,16 @@ export default function CreateExamPage() {
               <label className="block text-xs font-semibold mb-1.5">গ্রুপ</label>
               <select
                 value={form.group_id}
-                onChange={(e) => { update("group_id", e.target.value); resetDeps("group"); }}
+                onChange={(e) => {
+                    const val = e.target.value;
+                    setForm((prev) => ({
+                      ...prev,
+                      group_id: val,
+                      subject_id: "",
+                      part_id: "",
+                      chapter_id: "",
+                    }));
+                  }}
                 disabled={!form.class_id}
                 className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm disabled:opacity-50"
               >
@@ -288,7 +307,15 @@ export default function CreateExamPage() {
               <select
                 required
                 value={form.subject_id}
-                onChange={(e) => { update("subject_id", e.target.value); resetDeps("subject"); }}
+                onChange={(e) => {
+                    const val = e.target.value;
+                    setForm((prev) => ({
+                      ...prev,
+                      subject_id: val,
+                      part_id: "",
+                      chapter_id: "",
+                    }));
+                  }}
                 disabled={!form.class_id}
                 className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm disabled:opacity-50"
               >

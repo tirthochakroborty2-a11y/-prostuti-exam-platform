@@ -61,7 +61,7 @@ const TIME_MODES = [
   {
     value: "live",
     label: "Live",
-    desc: "Fixed start + fixed end (duration fixed নয়)",
+    desc: "Fixed start + fixed end",
     icon: Users,
     color: "from-rose-500 to-red-500",
   },
@@ -124,7 +124,7 @@ export default function CreateCustomExamPage() {
     max_participants: "",
   });
 
-  const { data: classes } = useQuery({
+  const { data: classes, isLoading: classesLoading } = useQuery({
     queryKey: ["filter-classes"],
     queryFn: async () => (await api.get("/filters/classes")).data.data,
   });
@@ -162,7 +162,6 @@ export default function CreateCustomExamPage() {
     enabled: form.subject_ids.length > 0,
   });
 
-  // Preview count
   const { data: matchPreview } = useQuery({
     queryKey: ["custom-preview", form.class_id, form.group_id, form.subject_ids, form.chapter_ids, form.content_category],
     queryFn: async () => {
@@ -180,48 +179,52 @@ export default function CreateCustomExamPage() {
   });
 
   function update(field, value) {
-    setForm({ ...form, [field]: value });
+    setForm((prev) => ({ ...prev, [field]: value }));
   }
 
   function resetDeps(level) {
-    if (level === "class") {
-      setForm({ ...form, group_id: "", subject_ids: [], chapter_ids: [] });
-    } else if (level === "group") {
-      setForm({ ...form, subject_ids: [], chapter_ids: [] });
-    } else if (level === "subject") {
-      setForm({ ...form, chapter_ids: [] });
-    }
+    setForm((prev) => {
+      if (level === "class") {
+        return { ...prev, group_id: "", subject_ids: [], chapter_ids: [] };
+      } else if (level === "group") {
+        return { ...prev, subject_ids: [], chapter_ids: [] };
+      } else if (level === "subject") {
+        return { ...prev, chapter_ids: [] };
+      }
+      return prev;
+    });
   }
 
   function toggleSubject(subjectId) {
-    const exists = form.subject_ids.includes(subjectId);
-    if (exists) {
-      setForm({
-        ...form,
-        subject_ids: form.subject_ids.filter((s) => s !== subjectId),
-        chapter_ids: form.chapter_ids.filter((ch) => {
-          const chObj = chapters?.find((c) => c.id === ch);
-          return chObj?.subject_id !== subjectId;
-        }),
-      });
-    } else {
-      setForm({ ...form, subject_ids: [...form.subject_ids, subjectId] });
-    }
+    setForm((prev) => {
+      const exists = prev.subject_ids.includes(subjectId);
+      if (exists) {
+        return {
+          ...prev,
+          subject_ids: prev.subject_ids.filter((s) => s !== subjectId),
+          chapter_ids: prev.chapter_ids.filter((ch) => {
+            const chObj = chapters?.find((c) => c.id === ch);
+            return chObj?.subject_id !== subjectId;
+          }),
+        };
+      }
+      return { ...prev, subject_ids: [...prev.subject_ids, subjectId] };
+    });
   }
 
   function toggleChapter(chapterId) {
-    const exists = form.chapter_ids.includes(chapterId);
-    if (exists) {
-      setForm({ ...form, chapter_ids: form.chapter_ids.filter((c) => c !== chapterId) });
-    } else {
-      setForm({ ...form, chapter_ids: [...form.chapter_ids, chapterId] });
-    }
+    setForm((prev) => {
+      const exists = prev.chapter_ids.includes(chapterId);
+      if (exists) {
+        return { ...prev, chapter_ids: prev.chapter_ids.filter((c) => c !== chapterId) };
+      }
+      return { ...prev, chapter_ids: [...prev.chapter_ids, chapterId] };
+    });
   }
 
   async function onSubmit(e) {
     e.preventDefault();
 
-    // Validation
     if (!form.title.trim()) { toast.error("শিরোনাম দিন"); return; }
     if (!form.class_id) { toast.error("Class নির্বাচন করুন"); return; }
     if (form.subject_ids.length === 0) { toast.error("কমপক্ষে ১টি subject নির্বাচন করুন"); return; }
@@ -287,7 +290,6 @@ export default function CreateCustomExamPage() {
     return (
       <UserLayout title="Exam তৈরি সফল!">
         <div className="max-w-lg mx-auto">
-          {/* Success Card */}
           <div className="bg-gradient-to-br from-success to-primary rounded-card-lg p-6 text-white shadow-xl text-center mb-4">
             <div className="w-20 h-20 rounded-full bg-white/20 backdrop-blur flex items-center justify-center mx-auto mb-3">
               <CheckCircle2 size={40} />
@@ -296,7 +298,6 @@ export default function CreateCustomExamPage() {
             <p className="text-sm opacity-90">{createdExam.title}</p>
           </div>
 
-          {/* Share Card */}
           <div className="bg-white dark:bg-darksurface rounded-card-lg p-5 shadow-card border border-slate-100 dark:border-slate-700 mb-4">
             <h3 className="font-bold mb-4 flex items-center gap-2">
               <Share2 size={18} className="text-primary" /> Share করুন
@@ -351,14 +352,10 @@ export default function CreateCustomExamPage() {
                 <div className="text-lg font-mono font-bold text-textprimary dark:text-darktext">
                   {createdExam.access_code}
                 </div>
-                <div className="text-[10px] text-textsecondary mt-1">
-                  এই code শুধু আপনার invited friends-দের দিন
-                </div>
               </div>
             )}
           </div>
 
-          {/* Action buttons */}
           <div className="grid grid-cols-2 gap-2 mb-6">
             <Link
               href={`/q/${createdExam.code}`}
@@ -422,26 +419,53 @@ export default function CreateCustomExamPage() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold mb-1.5">Class *</label>
-                <select
-                  required
-                  value={form.class_id}
-                  onChange={(e) => { update("class_id", e.target.value); resetDeps("class"); }}
-                  className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
-                >
-                  <option value="">নির্বাচন করুন</option>
-                  {classes?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
+                {classesLoading ? (
+                  <div className="h-10 flex items-center justify-center rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                    <Loader2 size={14} className="animate-spin text-primary" />
+                  </div>
+                ) : (
+                  <select
+                    required
+                    value={form.class_id}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setForm((prev) => ({
+                        ...prev,
+                        class_id: val,
+                        group_id: "",
+                        subject_ids: [],
+                        chapter_ids: [],
+                      }));
+                    }}
+                    className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
+                  >
+                    <option value="">নির্বাচন করুন</option>
+                    {classes?.map((c) => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                  </select>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-semibold mb-1.5">Group</label>
                 <select
                   value={form.group_id}
-                  onChange={(e) => { update("group_id", e.target.value); resetDeps("group"); }}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setForm((prev) => ({
+                      ...prev,
+                      group_id: val,
+                      subject_ids: [],
+                      chapter_ids: [],
+                    }));
+                  }}
                   disabled={!form.class_id}
                   className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm disabled:opacity-50"
                 >
                   <option value="">সব group</option>
-                  {groups?.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                  {groups?.map((g) => (
+                    <option key={g.id} value={g.id}>{g.name}</option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -451,32 +475,42 @@ export default function CreateCustomExamPage() {
               <label className="block text-xs font-semibold mb-1.5">
                 Subjects * <span className="text-textsecondary font-normal">(একাধিক নির্বাচন করা যাবে)</span>
               </label>
-              <div className="flex flex-wrap gap-2">
-                {subjects?.map((s) => {
-                  const selected = form.subject_ids.includes(s.id);
-                  return (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => toggleSubject(s.id)}
-                      className={`px-3 py-2 rounded-lg text-xs font-medium transition ${
-                        selected
-                          ? "bg-accent text-white shadow-md"
-                          : "bg-slate-100 dark:bg-slate-800 text-textsecondary"
-                      }`}
-                    >
-                      {selected ? "✓ " : ""}{s.name}
-                    </button>
-                  );
-                })}
-              </div>
+              {!form.class_id ? (
+                <div className="text-xs text-textsecondary py-3 text-center bg-slate-50 dark:bg-slate-800 rounded-input">
+                  আগে Class নির্বাচন করুন
+                </div>
+              ) : subjects?.length === 0 ? (
+                <div className="text-xs text-textsecondary py-3 text-center bg-slate-50 dark:bg-slate-800 rounded-input">
+                  এই class-এ কোনো subject নেই
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {subjects?.map((s) => {
+                    const selected = form.subject_ids.includes(s.id);
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => toggleSubject(s.id)}
+                        className={`px-3 py-2 rounded-lg text-xs font-medium transition ${
+                          selected
+                            ? "bg-accent text-white shadow-md"
+                            : "bg-slate-100 dark:bg-slate-800 text-textsecondary"
+                        }`}
+                      >
+                        {selected ? "✓ " : ""}{s.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* Multi-select chapters */}
             {chapters && chapters.length > 0 && (
               <div>
                 <label className="block text-xs font-semibold mb-1.5">
-                  Chapters <span className="text-textsecondary font-normal">(ঐচ্ছিক — না দিলে সব chapter)</span>
+                  Chapters <span className="text-textsecondary font-normal">(ঐচ্ছিক)</span>
                 </label>
                 <div className="flex flex-wrap gap-2">
                   {chapters.map((ch) => {
@@ -592,8 +626,8 @@ export default function CreateCustomExamPage() {
                   onClick={() => update("access_type", a.value)}
                   className={`p-3 rounded-xl text-left border-2 transition ${
                     form.access_type === a.value
-                      ? "border-primary bg-primary/5 shadow-[0_0_0_3px_rgba(79,70,229,0.10)]"
-                      : "border-slate-200 dark:border-slate-700 hover:border-primary/40"
+                      ? "border-primary bg-primary/5"
+                      : "border-slate-200 dark:border-slate-700"
                   }`}
                 >
                   <div className={`w-9 h-9 rounded-lg bg-gradient-to-br ${a.color} flex items-center justify-center text-white mb-2`}>
@@ -616,9 +650,6 @@ export default function CreateCustomExamPage() {
                 placeholder="যেমন: SECRET99"
                 className="w-full h-11 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-mono"
               />
-              <div className="text-[10px] text-textsecondary mt-1">
-                এই code user-দের দিবেন — তারা code দিয়ে join করবে
-              </div>
             </div>
           )}
 
@@ -629,12 +660,9 @@ export default function CreateCustomExamPage() {
                 value={form.invited_emails}
                 onChange={(e) => update("invited_emails", e.target.value)}
                 rows={3}
-                placeholder="rahim@gmail.com, karim@gmail.com, salma@yahoo.com"
+                placeholder="rahim@gmail.com, karim@gmail.com"
                 className="w-full px-3 py-2 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
               />
-              <div className="text-[10px] text-textsecondary mt-1">
-                কমা (,) দিয়ে একাধিক email দিন
-              </div>
             </div>
           )}
         </div>
@@ -654,8 +682,8 @@ export default function CreateCustomExamPage() {
                   onClick={() => update("time_mode", t.value)}
                   className={`p-3 rounded-xl text-left border-2 transition ${
                     form.time_mode === t.value
-                      ? "border-primary bg-primary/5 shadow-[0_0_0_3px_rgba(79,70,229,0.10)]"
-                      : "border-slate-200 dark:border-slate-700 hover:border-primary/40"
+                      ? "border-primary bg-primary/5"
+                      : "border-slate-200 dark:border-slate-700"
                   }`}
                 >
                   <div className="flex items-center gap-2 mb-1">
@@ -679,9 +707,6 @@ export default function CreateCustomExamPage() {
                 onChange={(e) => update("start_at", e.target.value)}
                 className="w-full h-11 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
               />
-              <div className="text-[10px] text-textsecondary mt-1">
-                এই সময়ে exam auto start হবে। Duration অনুযায়ী চলবে।
-              </div>
             </div>
           )}
 
@@ -705,43 +730,29 @@ export default function CreateCustomExamPage() {
                   className="w-full h-11 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
                 />
               </div>
-              <div className="col-span-2 text-[10px] text-textsecondary">
-                ⚠️ Live mode-এ duration fixed নয় — সবাই end_time-এ auto submit হবে। কেউ মাঝপথে join করলে কম সময় পাবে।
-              </div>
             </div>
           )}
 
           {form.time_mode === "open_window" && (
-            <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold mb-1.5">Window Start *</label>
-                  <input
-                    type="datetime-local"
-                    value={form.window_start_at}
-                    onChange={(e) => update("window_start_at", e.target.value)}
-                    className="w-full h-11 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1.5">Window End *</label>
-                  <input
-                    type="datetime-local"
-                    value={form.window_end_at}
-                    onChange={(e) => update("window_end_at", e.target.value)}
-                    className="w-full h-11 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
-                  />
-                </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">Window Start *</label>
+                <input
+                  type="datetime-local"
+                  value={form.window_start_at}
+                  onChange={(e) => update("window_start_at", e.target.value)}
+                  className="w-full h-11 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
+                />
               </div>
-              <div className="text-[10px] text-textsecondary">
-                ⏰ এই window-এর মধ্যে যেকেউ যেকোনো সময় শুরু করতে পারবে। প্রতিটি user আলাদা timer পাবে (duration অনুযায়ী)।
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">Window End *</label>
+                <input
+                  type="datetime-local"
+                  value={form.window_end_at}
+                  onChange={(e) => update("window_end_at", e.target.value)}
+                  className="w-full h-11 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
+                />
               </div>
-            </div>
-          )}
-
-          {form.time_mode === "start_now" && (
-            <div className="text-[10px] text-textsecondary">
-              ▶️ আপনি "Start" বাটনে ক্লিক করলে সবাই একসাথে শুরু করবে। প্রতিটি user আলাদা timer পাবে।
             </div>
           )}
         </div>
