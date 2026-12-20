@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard, Users, BookOpen, FileQuestion, Flag,
   Bell, Headphones, Settings, LogOut, X, Filter,
-  Shield, Loader2,
+  Shield, Loader2, Database,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import Modal from "@/components/common/Modal";
@@ -14,8 +14,9 @@ import toast from "react-hot-toast";
 const items = [
   { href: "/admin/dashboard", label: "ড্যাশবোর্ড", icon: LayoutDashboard },
   { href: "/admin/users", label: "ইউজার", icon: Users },
+  { href: "/admin/question-bank", label: "Question Bank", icon: Database },
   { href: "/admin/exams", label: "পরীক্ষা", icon: BookOpen },
-  { href: "/admin/questions", label: "প্রশ্ন", icon: FileQuestion },
+  { href: "/admin/questions", label: "প্রশ্ন (পুরনো)", icon: FileQuestion },
   { href: "/admin/filters", label: "ফিল্টার", icon: Filter },
   { href: "/admin/notices", label: "নোটিশ", icon: Bell },
   { href: "/admin/support", label: "সাপোর্ট", icon: Headphones },
@@ -100,7 +101,6 @@ export default function AdminSidebar({ open, onClose }) {
         </div>
       </aside>
 
-      {/* Logout Modal */}
       <Modal
         open={showLogoutModal}
         onClose={() => !loggingOut && setShowLogoutModal(false)}
@@ -114,7 +114,6 @@ export default function AdminSidebar({ open, onClose }) {
             লগআউট করার পর আবার লগইন করতে হবে।
           </div>
         </div>
-
         <div className="grid grid-cols-2 gap-2">
           <button
             onClick={() => setShowLogoutModal(false)}

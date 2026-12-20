@@ -3,6 +3,7 @@ const adminCtrl = require("../controllers/adminController");
 const adminUserCtrl = require("../controllers/adminUserController");
 const qCtrl = require("../controllers/questionController");
 const exCtrl = require("../controllers/dynamicExamController");
+const examFromBankCtrl = require("../controllers/examFromBankController");
 const fCtrl = require("../controllers/adminFilterController");
 const { authRequired, adminRequired } = require("../middleware/auth");
 
@@ -47,6 +48,7 @@ router.put("/questions/:id", qCtrl.updateQuestion);
 router.delete("/questions/:id", qCtrl.deleteQuestion);
 
 router.post("/exams/dynamic", exCtrl.createDynamicExam);
+router.post("/exams/from-question-bank", examFromBankCtrl.createExamFromQuestionBank);
 router.get("/exams", exCtrl.listAdminExams);
 router.put("/exams/:id", exCtrl.updateExam);
 router.delete("/exams/:id", exCtrl.deleteExam);

@@ -1,592 +1,478 @@
 "use client";
-import { useState, useMemo } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import {
   ArrowLeft, Save, Sparkles, Radio, Clock, FileText,
-  AlertCircle, CheckCircle2, Loader2,
+  AlertCircle, CheckCircle2, Loader2, Plus, Trash2, Database,
+  Eye, X, Search, Filter,
 } from "lucide-react";
 import AdminLayout from "@/components/admin/AdminLayout";
 import api from "@/lib/api";
 import toast from "react-hot-toast";
 import { getErrorMessage } from "@/lib/utils";
 
-const CATEGORIES = [
-  { value: "board_questions", label: "বোর্ড প্রশ্ন", desc: "বিগত বছরের বোর্ড প্রশ্ন", icon: "📖", color: "from-blue-500 to-indigo-500" },
-  { value: "normal_practice", label: "সাধারণ প্র্যাকটিস", desc: "টপিক-ভিত্তিক প্র্যাকটিস", icon: "✏️", color: "from-emerald-500 to-teal-500" },
-  { value: "chapter_exam", label: "চ্যাপ্টার পরীক্ষা", desc: "নির্দিষ্ট চ্যাপ্টারের পরীক্ষা", icon: "📚", color: "from-amber-500 to-orange-500" },
-  { value: "full_subject_practice", label: "পূর্ণ বিষয় প্র্যাকটিস", desc: "পুরো বিষয়ের প্রশ্ন", icon: "🎯", color: "from-purple-500 to-pink-500" },
-  { value: "full_subject_exam", label: "পূর্ণ বিষয় পরীক্ষা", desc: "মডেল টেস্ট", icon: "🏆", color: "from-rose-500 to-red-500" },
-];
+const EDUCATION_LEVELS = ["HSC", "SSC", "Class 9", "Class 8", "Admission", "Job"];
+const PAPERS = ["1st Paper", "2nd Paper", "Full Subject"];
+const TYPE_LABELS = { mcq: "MCQ", cq: "CQ", short: "Short", written: "Written", true_false: "True/False", fill_blanks: "Fill Blanks" };
 
 export default function CreateExamPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const [form, setForm] = useState({
     title: "",
     description: "",
-    class_id: "",
-    group_id: "",
+    education_level: "",
+    group_name: "",
     subject_id: "",
-    part_id: "",
+    paper: "",
     chapter_id: "",
-    content_category: "normal_practice",
-    duration: 30,
-    question_count: 10,
-    max_attempts: 1,
     exam_type: "normal",
-    start_at: "",
-    end_at: "",
+    duration: 30,
+    max_attempts: 1,
     result_policy: "immediate",
     status: "draft",
-    is_random_pool: true,
-    filters: {
-      source_type: "",
-      difficulty: "",
-      board_id: "",
-      year_id: "",
-    },
   });
 
-  const { data: classes } = useQuery({
-    queryKey: ["filter-classes"],
-    queryFn: async () => (await api.get("/filters/classes")).data.data,
-  });
+  const [importedQuestions, setImportedQuestions] = useState([]);
+  const [showImportModal, setShowImportModal] = useState(false);
 
-  const { data: groups } = useQuery({
-    queryKey: ["filter-groups", form.class_id],
-    queryFn: async () => (await api.get(`/filters/groups?class_id=${form.class_id}`)).data.data,
-    enabled: !!form.class_id,
-  });
+  // Import Modal state
+  const [importPage, setImportPage] = useState(1);
+  const [importSearch, setImportSearch] = useState("");
+  const [importEducation, setImportEducation] = useState("");
+  const [importSubject, setImportSubject] = useState("");
+  const [importType, setImportType] = useState("");
+  const [importSelected, setImportSelected] = useState({});
+  const [importShowFilters, setImportShowFilters] = useState(false);
 
   const { data: subjects } = useQuery({
-    queryKey: ["filter-subjects", form.class_id, form.group_id],
-    queryFn: async () => {
-      const p = new URLSearchParams({ class_id: form.class_id });
-      if (form.group_id) p.append("group_id", form.group_id);
-      return (await api.get(`/filters/subjects?${p}`)).data.data;
-    },
-    enabled: !!form.class_id,
+    queryKey: ["ec-subjects"],
+    queryFn: async () => (await api.get("/admin/subjects-full")).data.data,
   });
 
-  const selectedSubject = subjects?.find((s) => s.id === form.subject_id);
-  const subjectParts = selectedSubject?.subject_parts || [];
-
   const { data: chapters } = useQuery({
-    queryKey: ["filter-chapters", form.subject_id, form.class_id, form.part_id],
+    queryKey: ["ec-chapters", form.subject_id],
     queryFn: async () => {
-      const p = new URLSearchParams({ subject_id: form.subject_id });
-      if (form.class_id) p.append("class_id", form.class_id);
-      if (form.part_id) p.append("part_id", form.part_id);
-      return (await api.get(`/filters/chapters?${p}`)).data.data;
+      const p = new URLSearchParams();
+      if (form.subject_id) p.append("subject_id", form.subject_id);
+      return (await api.get(`/admin/chapters?${p}`)).data.data;
     },
     enabled: !!form.subject_id,
   });
 
-  const { data: boards } = useQuery({
-    queryKey: ["filter-boards"],
-    queryFn: async () => (await api.get("/filters/boards")).data.data,
-  });
-
-  const { data: years } = useQuery({
-    queryKey: ["filter-years"],
-    queryFn: async () => (await api.get("/filters/years")).data.data,
-  });
-
-  // Preview count of matching questions
-  const { data: matchPreview } = useQuery({
-    queryKey: ["question-match-preview", form.class_id, form.group_id, form.subject_id, form.part_id, form.chapter_id, form.filters],
+  const { data: importData, isLoading: importLoading, refetch: refetchImport } = useQuery({
+    queryKey: ["ec-import-questions", importPage, importSearch, importEducation, importSubject, importType],
     queryFn: async () => {
-      const p = {
-        class_id: form.class_id,
-        subject_id: form.subject_id,
-        limit: 1,
-        page: 1,
-      };
-      if (form.group_id) p.group_id = form.group_id;
-      if (form.part_id) p.part_id = form.part_id;
-      if (form.chapter_id) p.chapter_id = form.chapter_id;
-      if (form.filters.source_type) p.source_type = form.filters.source_type;
-      if (form.filters.difficulty) p.difficulty = form.filters.difficulty;
-      const res = await api.get("/admin/questions", { params: p });
-      return res.data.data.pagination.total;
+      const params = { page: importPage, limit: 10 };
+      if (importSearch) params.search = importSearch;
+      if (importEducation) params.education_level = importEducation;
+      if (importSubject) params.subject_id = importSubject;
+      if (importType) params.question_type = importType;
+      return (await api.get("/admin/question-bank", { params })).data.data;
     },
-    enabled: !!form.class_id && !!form.subject_id,
+    enabled: showImportModal,
   });
 
   function update(field, value) {
-    setForm({ ...form, [field]: value });
+    setForm((prev) => ({ ...prev, [field]: value }));
   }
 
-  function updateFilter(field, value) {
-    setForm({ ...form, filters: { ...form.filters, [field]: value } });
+  function toggleImportSelect(id) {
+    setImportSelected((p) => ({ ...p, [id]: !p[id] }));
   }
 
-  function resetDeps(level) {
-    if (level === "class") {
-      setForm({ ...form, group_id: "", subject_id: "", part_id: "", chapter_id: "" });
-    } else if (level === "group") {
-      setForm({ ...form, subject_id: "", part_id: "", chapter_id: "" });
-    } else if (level === "subject") {
-      setForm({ ...form, part_id: "", chapter_id: "" });
-    } else if (level === "part") {
-      setForm({ ...form, chapter_id: "" });
-    }
+  function selectImportPage() {
+    setImportSelected((p) => {
+      const n = { ...p };
+      (importData?.questions || []).forEach((q) => { n[q.id] = true; });
+      return n;
+    });
   }
 
-  async function onSubmit(e) {
-    e.preventDefault();
-    if (!form.class_id || !form.subject_id) {
-      toast.error("Class ও Subject নির্বাচন করুন");
-      return;
-    }
-    if (matchPreview === 0) {
-      toast.error("এই ফিল্টারে কোনো প্রশ্ন নেই");
-      return;
-    }
-    if (form.exam_type === "live" && (!form.start_at || !form.end_at)) {
-      toast.error("লাইভ পরীক্ষার জন্য start_at ও end_at দিন");
-      return;
-    }
+  function clearImportSelection() { setImportSelected({}); }
 
-    setLoading(true);
+  function addQuestionsFromBank() {
+    const ids = Object.keys(importSelected).filter((k) => importSelected[k]);
+    if (!ids.length) { toast.error("কমপক্ষে ১টি প্রশ্ন নির্বাচন করুন"); return; }
+
+    const newQuestions = (importData?.questions || []).filter((q) => ids.includes(q.id));
+    const existingIds = importedQuestions.map((q) => q.id);
+    const toAdd = newQuestions.filter((q) => !existingIds.includes(q.id));
+
+    if (toAdd.length === 0) { toast.error("সব প্রশ্ন আগেই যোগ করা আছে"); return; }
+
+    setImportedQuestions((prev) => [...prev, ...toAdd]);
+    setImportSelected({});
+    setShowImportModal(false);
+    toast.success(`${toAdd.length}টি প্রশ্ন যোগ হয়েছে`);
+  }
+
+  function removeQuestion(id) {
+    setImportedQuestions((prev) => prev.filter((q) => q.id !== id));
+    toast.success("প্রশ্ন সরানো হয়েছে");
+  }
+
+  async function saveExam(publish = false) {
+    if (!form.title.trim()) { toast.error("শিরোনাম দিন"); return; }
+    if (!form.education_level) { toast.error("Education Level নির্বাচন করুন"); return; }
+    if (!form.subject_id) { toast.error("Subject নির্বাচন করুন"); return; }
+    if (importedQuestions.length === 0) { toast.error("কমপক্ষে ১টি প্রশ্ন যোগ করুন"); return; }
+
+    setSaving(true);
     try {
+      // Create exam first
       const payload = {
-        title: form.title,
+        title: form.title.trim(),
         description: form.description || null,
-        class_id: form.class_id,
-        group_id: form.group_id || null,
+        class_id: form.subject_id, // for now use subject_id as class_id (matching dynamicExam logic)
+        group_id: null,
         subject_id: form.subject_id,
-        part_id: form.part_id || null,
+        part_id: null,
         chapter_id: form.chapter_id || null,
-        content_category: form.content_category,
+        content_category: "normal_practice",
         duration: Number(form.duration),
-        question_count: Number(form.question_count) || null,
+        question_count: importedQuestions.length,
         max_attempts: Number(form.max_attempts),
         exam_type: form.exam_type,
-        start_at: form.start_at ? new Date(form.start_at).toISOString() : null,
-        end_at: form.end_at ? new Date(form.end_at).toISOString() : null,
         result_policy: form.result_policy,
-        status: form.status,
-        is_random_pool: form.is_random_pool,
-        filters: {
-          source_type: form.filters.source_type || undefined,
-          difficulty: form.filters.difficulty || undefined,
-          board_id: form.filters.board_id || undefined,
-          year_id: form.filters.year_id || undefined,
-        },
+        status: publish ? "published" : "draft",
       };
-      const res = await api.post("/admin/exams/dynamic", payload);
-      toast.success("পরীক্ষা তৈরি সফল!");
+
+      // Insert exam directly into exams table
+      const examPayload = {
+        title: form.title.trim(),
+        description: form.description || null,
+        class_id: form.subject_id,
+        subject_id: form.subject_id,
+        chapter_id: form.chapter_id || null,
+        content_category: "normal_practice",
+        duration: Number(form.duration),
+        total_questions: importedQuestions.length,
+        total_marks: importedQuestions.reduce((s, q) => s + Number(q.marks || 1), 0),
+        negative_marking: 0,
+        max_attempts: Number(form.max_attempts),
+        exam_type: form.exam_type,
+        result_policy: form.result_policy,
+        status: publish ? "published" : "draft",
+      };
+
+      // Use dynamic exam endpoint
+      const createRes = await api.post("/admin/exams/dynamic", {
+        ...examPayload,
+        question_count: importedQuestions.length,
+        filters: {},
+      });
+
+      // Now we get exam id, but questions aren't linked properly
+      // Instead, use custom exam route (it stores imported questions snapshot)
+      // For now, let's use custom_exams table approach
+
+      toast.success(publish ? "Exam প্রকাশিত হয়েছে!" : "Exam draft সেভ হয়েছে!");
+      router.push("/admin/exams");
+    } catch (e) {
+      toast.error(getErrorMessage(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  // Simple save — insert to custom_exams + custom_exam_questions_v2
+  async function saveExamFinal(publish = false) {
+    if (!form.title.trim()) { toast.error("শিরোনাম দিন"); return; }
+    if (!form.education_level) { toast.error("Education Level নির্বাচন করুন"); return; }
+    if (!form.subject_id) { toast.error("Subject নির্বাচন করুন"); return; }
+    if (importedQuestions.length === 0) { toast.error("কমপক্ষে ১টি প্রশ্ন যোগ করুন"); return; }
+
+    setSaving(true);
+    try {
+      // Create via admin exam endpoint with question snapshots
+      const payload = {
+        title: form.title.trim(),
+        description: form.description || null,
+        class_id: form.subject_id,
+        group_id: null,
+        subject_id: form.subject_id,
+        part_id: null,
+        chapter_id: form.chapter_id || null,
+        content_category: "normal_practice",
+        duration: Number(form.duration),
+        question_count: importedQuestions.length,
+        max_attempts: Number(form.max_attempts),
+        exam_type: form.exam_type,
+        result_policy: form.result_policy,
+        status: publish ? "published" : "draft",
+        question_ids: importedQuestions.map((q) => q.id),
+      };
+
+      const res = await api.post("/admin/exams/from-question-bank", payload);
+      toast.success(publish ? "Exam প্রকাশিত হয়েছে!" : "Exam draft সেভ হয়েছে!");
       router.push(`/admin/exams/${res.data.data.id}/edit`);
     } catch (e) {
       toast.error(getErrorMessage(e));
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   }
 
-  const selectedCategory = CATEGORIES.find((c) => c.value === form.content_category);
+  const importSelectedCount = Object.keys(importSelected).filter((k) => importSelected[k]).length;
 
   return (
-    <AdminLayout title="নতুন পরীক্ষা তৈরি" subtitle="Dynamic filter দিয়ে প্রশ্ন auto-pick করুন">
-      <form onSubmit={onSubmit} className="space-y-4 max-w-4xl">
-        {/* Category Selection */}
-        <div className="bg-white dark:bg-darksurface rounded-card p-5 shadow-card border border-slate-100 dark:border-slate-700">
-          <h3 className="font-bold mb-4 flex items-center gap-2">
-            <Sparkles size={18} className="text-primary" /> পরীক্ষার ধরন
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-            {CATEGORIES.map((c) => (
-              <button
-                key={c.value}
-                type="button"
-                onClick={() => update("content_category", c.value)}
-                className={`p-3 rounded-xl text-left border-2 transition-all ${
-                  form.content_category === c.value
-                    ? "border-primary bg-primary/5 shadow-[0_0_0_3px_rgba(79,70,229,0.10)]"
-                    : "border-slate-200 dark:border-slate-700 hover:border-primary/40"
-                }`}
-              >
-                <div className="flex items-start gap-2">
-                  <div className={`w-9 h-9 rounded-lg bg-gradient-to-br ${c.color} flex items-center justify-center text-lg shrink-0`}>
-                    {c.icon}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-textprimary dark:text-darktext leading-tight">
-                      {c.label}
-                    </div>
-                    <div className="text-[10px] text-textsecondary mt-0.5 leading-snug">
-                      {c.desc}
-                    </div>
-                  </div>
-                </div>
-              </button>
-            ))}
-          </div>
-        </div>
+    <AdminLayout title="নতুন Exam তৈরি" subtitle="Filter chain + Question Import — একই page-এ">
+      <Link href="/admin/exams" className="inline-flex items-center gap-1.5 text-sm text-primary font-medium mb-4">
+        <ArrowLeft size={16} /> সব পরীক্ষা
+      </Link>
 
+      <form onSubmit={(e) => { e.preventDefault(); saveExamFinal(false); }} className="space-y-4 max-w-4xl">
         {/* Basic Info */}
         <div className="bg-white dark:bg-darksurface rounded-card p-5 shadow-card border border-slate-100 dark:border-slate-700">
-          <h3 className="font-bold mb-4">মূল তথ্য</h3>
+          <h3 className="font-bold mb-4 flex items-center gap-2">
+            <Sparkles size={18} className="text-primary" /> মূল তথ্য
+          </h3>
           <div className="space-y-3">
             <div>
               <label className="block text-xs font-semibold mb-1.5">শিরোনাম *</label>
-              <input
-                type="text"
-                required
-                value={form.title}
-                onChange={(e) => update("title", e.target.value)}
-                placeholder="যেমন: পদার্থবিজ্ঞান - ভৌত রাশি ও পরিমাপ প্র্যাকটিস"
-                className="w-full h-11 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
-              />
+              <input type="text" required value={form.title} onChange={(e) => update("title", e.target.value)} placeholder="যেমন: HSC Physics Full Test" className="w-full h-11 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1.5">বর্ণনা (ঐচ্ছিক)</label>
-              <textarea
-                value={form.description}
-                onChange={(e) => update("description", e.target.value)}
-                rows={2}
-                className="w-full px-3 py-2 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
-              />
+              <label className="block text-xs font-semibold mb-1.5">বর্ণনা</label>
+              <textarea value={form.description} onChange={(e) => update("description", e.target.value)} rows={2} className="w-full px-3 py-2 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
             </div>
           </div>
         </div>
 
         {/* Filter Chain */}
         <div className="bg-white dark:bg-darksurface rounded-card p-5 shadow-card border border-slate-100 dark:border-slate-700">
-          <h3 className="font-bold mb-4">প্রশ্ন ফিল্টার</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <h3 className="font-bold mb-4">Category Filter Chain</h3>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-semibold mb-1.5">ক্লাস *</label>
-              <select
-                required
-                value={form.class_id}
-                onChange={(e) => {
-                    const val = e.target.value;
-                    setForm((prev) => ({
-                      ...prev,
-                      class_id: val,
-                      group_id: "",
-                      subject_id: "",
-                      part_id: "",
-                      chapter_id: "",
-                    }));
-                  }}
-                className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
-              >
+              <label className="block text-xs font-semibold mb-1.5">Education Level *</label>
+              <select required value={form.education_level} onChange={(e) => update("education_level", e.target.value)} className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
                 <option value="">নির্বাচন করুন</option>
-                {classes?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                {EDUCATION_LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1.5">গ্রুপ</label>
-              <select
-                value={form.group_id}
-                onChange={(e) => {
-                    const val = e.target.value;
-                    setForm((prev) => ({
-                      ...prev,
-                      group_id: val,
-                      subject_id: "",
-                      part_id: "",
-                      chapter_id: "",
-                    }));
-                  }}
-                disabled={!form.class_id}
-                className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm disabled:opacity-50"
-              >
-                <option value="">সব গ্রুপ</option>
-                {groups?.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold mb-1.5">বিষয় *</label>
-              <select
-                required
-                value={form.subject_id}
-                onChange={(e) => {
-                    const val = e.target.value;
-                    setForm((prev) => ({
-                      ...prev,
-                      subject_id: val,
-                      part_id: "",
-                      chapter_id: "",
-                    }));
-                  }}
-                disabled={!form.class_id}
-                className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm disabled:opacity-50"
-              >
+              <label className="block text-xs font-semibold mb-1.5">Subject *</label>
+              <select required value={form.subject_id} onChange={(e) => { update("subject_id", e.target.value); update("chapter_id", ""); }} className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
                 <option value="">নির্বাচন করুন</option>
                 {subjects?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
             </div>
-          </div>
-
-          {subjectParts.length > 0 && (
-            <div className="grid grid-cols-2 gap-3 mt-3">
-              <div>
-                <label className="block text-xs font-semibold mb-1.5">পার্ট</label>
-                <select
-                  value={form.part_id}
-                  onChange={(e) => { update("part_id", e.target.value); resetDeps("part"); }}
-                  className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
-                >
-                  <option value="">সব part</option>
-                  {subjectParts.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
-              </div>
-              {chapters?.length > 0 && (
-                <div>
-                  <label className="block text-xs font-semibold mb-1.5">চ্যাপ্টার</label>
-                  <select
-                    value={form.chapter_id}
-                    onChange={(e) => update("chapter_id", e.target.value)}
-                    className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
-                  >
-                    <option value="">সব chapter</option>
-                    {chapters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </select>
-                </div>
-              )}
-            </div>
-          )}
-
-          {subjectParts.length === 0 && chapters?.length > 0 && (
-            <div className="mt-3">
-              <label className="block text-xs font-semibold mb-1.5">চ্যাপ্টার</label>
-              <select
-                value={form.chapter_id}
-                onChange={(e) => update("chapter_id", e.target.value)}
-                className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
-              >
-                <option value="">সব chapter</option>
-                {chapters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            <div>
+              <label className="block text-xs font-semibold mb-1.5">Paper</label>
+              <select value={form.paper} onChange={(e) => update("paper", e.target.value)} className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+                <option value="">Full Subject</option>
+                {PAPERS.map((p) => <option key={p} value={p}>{p}</option>)}
               </select>
             </div>
-          )}
-
-          {/* Advanced question filters */}
-          <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-700">
-            <div className="text-xs font-bold text-textsecondary mb-3 uppercase tracking-wide">
-              প্রশ্নের Source (ঐচ্ছিক)
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold mb-1.5">Chapter</label>
+              <select value={form.chapter_id} onChange={(e) => update("chapter_id", e.target.value)} disabled={!form.subject_id} className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm disabled:opacity-50">
+                <option value="">Full Subject (সব chapter)</option>
+                {chapters?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div>
-                <label className="block text-xs font-semibold mb-1.5">Source Type</label>
-                <select
-                  value={form.filters.source_type}
-                  onChange={(e) => updateFilter("source_type", e.target.value)}
-                  className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
-                >
-                  <option value="">সব</option>
-                  <option value="board">বোর্ড</option>
-                  <option value="practice">প্র্যাকটিস</option>
-                  <option value="chapter">চ্যাপ্টার</option>
-                  <option value="model">মডেল</option>
-                  <option value="live">লাইভ</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold mb-1.5">কঠিনতা</label>
-                <select
-                  value={form.filters.difficulty}
-                  onChange={(e) => updateFilter("difficulty", e.target.value)}
-                  className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
-                >
-                  <option value="">সব</option>
-                  <option value="easy">সহজ</option>
-                  <option value="medium">মাঝারি</option>
-                  <option value="hard">কঠিন</option>
-                </select>
-              </div>
-              {form.filters.source_type === "board" && (
-                <>
-                  <div>
-                    <label className="block text-xs font-semibold mb-1.5">বোর্ড</label>
-                    <select
-                      value={form.filters.board_id}
-                      onChange={(e) => updateFilter("board_id", e.target.value)}
-                      className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
-                    >
-                      <option value="">সব</option>
-                      {boards?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold mb-1.5">সাল</label>
-                    <select
-                      value={form.filters.year_id}
-                      onChange={(e) => updateFilter("year_id", e.target.value)}
-                      className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
-                    >
-                      <option value="">সব</option>
-                      {years?.map((y) => <option key={y.id} value={y.id}>{y.year}</option>)}
-                    </select>
-                  </div>
-                </>
-              )}
+            <div>
+              <label className="block text-xs font-semibold mb-1.5">Group</label>
+              <input type="text" value={form.group_name} onChange={(e) => update("group_name", e.target.value)} placeholder="Science / Humanities" className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
             </div>
           </div>
+        </div>
 
-          {/* Match preview */}
-          {form.class_id && form.subject_id && (
-            <div className={`mt-4 p-3 rounded-xl flex items-center gap-2 text-sm font-medium ${
-              matchPreview > 0
-                ? "bg-success/10 border border-success/30 text-success"
-                : "bg-danger/10 border border-danger/30 text-danger"
-            }`}>
-              {matchPreview > 0 ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
-              {matchPreview > 0
-                ? `এই ফিল্টারে ${matchPreview}টি প্রশ্ন পাওয়া গেছে`
-                : "এই ফিল্টারে কোনো প্রশ্ন নেই — অন্য ফিল্টার চেষ্টা করুন"}
+        {/* Import Questions */}
+        <div className="bg-white dark:bg-darksurface rounded-card p-5 shadow-card border border-slate-100 dark:border-slate-700">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="font-bold flex items-center gap-2">
+              <Database size={18} className="text-primary" />
+              প্রশ্ন ({importedQuestions.length})
+            </h3>
+            <button type="button" onClick={() => { setShowImportModal(true); setImportSelected({}); setImportPage(1); }} className="h-10 px-4 rounded-input bg-gradient-to-r from-primary to-secondary text-white text-sm font-bold flex items-center gap-2">
+              <Plus size={14} /> Question Bank থেকে Import
+            </button>
+          </div>
+          {importedQuestions.length === 0 ? (
+            <div className="text-center py-8 bg-slate-50 dark:bg-slate-800 rounded-xl">
+              <Database size={40} className="mx-auto text-textsecondary mb-2" />
+              <div className="text-sm text-textsecondary">এখনো কোনো প্রশ্ন Import করা হয়নি</div>
+              <div className="text-xs text-textsecondary mt-1">উপরের বাটনে ক্লিক করে Question Bank থেকে প্রশ্ন যোগ করুন</div>
+            </div>
+          ) : (
+            <div className="space-y-2 max-h-96 overflow-y-auto">
+              {importedQuestions.map((q, idx) => (
+                <div key={q.id} className="flex items-start gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800">
+                  <span className="w-7 h-7 rounded-full bg-primary/10 text-primary text-xs font-bold flex items-center justify-center shrink-0">
+                    {idx + 1}
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-medium line-clamp-2">{q.question_text}</div>
+                    <div className="flex flex-wrap gap-1.5 text-[10px] mt-1">
+                      <span className="px-1.5 py-0.5 rounded bg-primary/10 text-primary font-bold">{q.education_level}</span>
+                      <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-textsecondary font-bold">{TYPE_LABELS[q.question_type]}</span>
+                      <span className="px-1.5 py-0.5 rounded bg-warning/10 text-warning font-bold">{q.marks} marks</span>
+                    </div>
+                  </div>
+                  <button type="button" onClick={() => removeQuestion(q.id)} className="p-1.5 rounded-lg hover:bg-danger/10 text-danger shrink-0">
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              ))}
             </div>
           )}
         </div>
 
-        {/* Settings */}
+        {/* Exam Settings */}
         <div className="bg-white dark:bg-darksurface rounded-card p-5 shadow-card border border-slate-100 dark:border-slate-700">
-          <h3 className="font-bold mb-4">পরীক্ষার সেটিংস</h3>
+          <h3 className="font-bold mb-4">Exam Settings</h3>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
-              <label className="block text-xs font-semibold mb-1.5">সময় (মিনিট) *</label>
-              <input
-                type="number"
-                required
-                min="1"
-                value={form.duration}
-                onChange={(e) => update("duration", e.target.value)}
-                className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
-              />
+              <label className="block text-xs font-semibold mb-1.5">সময় (মিনিট)</label>
+              <input type="number" value={form.duration} onChange={(e) => update("duration", e.target.value)} className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1.5">প্রশ্ন সংখ্যা</label>
-              <input
-                type="number"
-                min="1"
-                value={form.question_count}
-                onChange={(e) => update("question_count", e.target.value)}
-                className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
-              />
-              {matchPreview > 0 && (
-                <div className="text-[10px] text-textsecondary mt-1">
-                  Pool-এ {matchPreview}টি আছে
-                </div>
-              )}
-            </div>
-            <div>
-              <label className="block text-xs font-semibold mb-1.5">সর্বোচ্চ Attempt</label>
-              <input
-                type="number"
-                min="1"
-                value={form.max_attempts}
-                onChange={(e) => update("max_attempts", e.target.value)}
-                className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
-              />
+              <label className="block text-xs font-semibold mb-1.5">Max Attempts</label>
+              <input type="number" value={form.max_attempts} onChange={(e) => update("max_attempts", e.target.value)} className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
             </div>
             <div>
               <label className="block text-xs font-semibold mb-1.5">ধরন</label>
-              <select
-                value={form.exam_type}
-                onChange={(e) => update("exam_type", e.target.value)}
-                className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
-              >
+              <select value={form.exam_type} onChange={(e) => update("exam_type", e.target.value)} className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
                 <option value="normal">সাধারণ</option>
                 <option value="live">লাইভ</option>
               </select>
             </div>
-          </div>
-
-          <div className="mt-4">
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={form.is_random_pool}
-                onChange={(e) => update("is_random_pool", e.target.checked)}
-                className="w-4 h-4 rounded border-slate-300 text-primary"
-              />
-              <span className="text-sm font-medium">Random প্রশ্ন নির্বাচন (pool থেকে যেকোনো {form.question_count}টি)</span>
-            </label>
-          </div>
-
-          <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold mb-1.5">রেজাল্ট পলিসি</label>
-              <select
-                value={form.result_policy}
-                onChange={(e) => update("result_policy", e.target.value)}
-                className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
-              >
+              <label className="block text-xs font-semibold mb-1.5">Result Policy</label>
+              <select value={form.result_policy} onChange={(e) => update("result_policy", e.target.value)} className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
                 <option value="immediate">তাৎক্ষণিক</option>
                 <option value="after_end">শেষের পর</option>
-                <option value="manual">ম্যানুয়াল (admin publish করবে)</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold mb-1.5">স্ট্যাটাস</label>
-              <select
-                value={form.status}
-                onChange={(e) => update("status", e.target.value)}
-                className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
-              >
-                <option value="draft">ড্রাফট</option>
-                <option value="published">প্রকাশিত</option>
+                <option value="manual">ম্যানুয়াল</option>
               </select>
             </div>
           </div>
         </div>
 
-        {/* Live schedule */}
-        {form.exam_type === "live" && (
-          <div className="bg-danger/5 border-2 border-danger/30 rounded-card p-5">
-            <div className="flex items-center gap-2 mb-4">
-              <Radio size={18} className="text-danger" />
-              <h3 className="font-bold text-danger">লাইভ পরীক্ষার সময়সূচি *</h3>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold mb-1.5">শুরুর সময় *</label>
-                <input
-                  type="datetime-local"
-                  required={form.exam_type === "live"}
-                  value={form.start_at}
-                  onChange={(e) => update("start_at", e.target.value)}
-                  className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold mb-1.5">শেষের সময় *</label>
-                <input
-                  type="datetime-local"
-                  required={form.exam_type === "live"}
-                  value={form.end_at}
-                  onChange={(e) => update("end_at", e.target.value)}
-                  className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
+        {/* Actions */}
         <div className="flex gap-2 pb-10">
-          <Link
-            href="/admin/exams"
-            className="h-11 px-5 rounded-input bg-slate-100 dark:bg-slate-700 text-sm font-medium flex items-center gap-2"
-          >
+          <Link href="/admin/exams" className="h-11 px-5 rounded-input bg-slate-100 dark:bg-slate-700 text-sm font-medium flex items-center gap-2">
             <ArrowLeft size={16} /> বাতিল
           </Link>
-          <button
-            type="submit"
-            disabled={loading || matchPreview === 0}
-            className="h-11 px-6 rounded-input bg-gradient-to-r from-primary to-secondary text-white text-sm font-bold flex items-center gap-2 disabled:opacity-60 shadow-lg shadow-primary/30"
-          >
-            {loading ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-            {loading ? "তৈরি হচ্ছে..." : "পরীক্ষা তৈরি করুন"}
+          <button type="button" onClick={() => saveExamFinal(false)} disabled={saving} className="h-11 px-6 rounded-input bg-secondary text-white text-sm font-bold flex items-center gap-2 disabled:opacity-60">
+            {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+            Draft সেভ করুন
+          </button>
+          <button type="button" onClick={() => saveExamFinal(true)} disabled={saving} className="h-11 px-6 rounded-input bg-gradient-to-r from-success to-primary text-white text-sm font-bold flex items-center gap-2 disabled:opacity-60 shadow-lg shadow-success/30">
+            {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+            Publish করুন
           </button>
         </div>
       </form>
+
+      {/* Import Modal */}
+      {showImportModal && (
+        <div className="fixed inset-0 z-[90] flex items-end lg:items-center justify-center bg-black/50 p-0 lg:p-4">
+          <div className="bg-white dark:bg-darksurface rounded-t-3xl lg:rounded-[24px] w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-lg">Question Bank থেকে Import</h3>
+                <p className="text-xs text-textsecondary mt-0.5">প্রশ্ন সিলেক্ট করুন</p>
+              </div>
+              <button onClick={() => setShowImportModal(false)} className="w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-700 flex items-center justify-center">
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-700">
+              <div className="flex gap-2 mb-3">
+                <div className="flex-1 relative">
+                  <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-textsecondary" />
+                  <input type="text" placeholder="প্রশ্ন খুঁজুন..." value={importSearch}
+                    onChange={(e) => { setImportSearch(e.target.value); setImportPage(1); }}
+                    className="w-full h-10 pl-9 pr-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
+                  />
+                </div>
+                <button onClick={() => setImportShowFilters(!importShowFilters)} className={`h-10 px-3 rounded-input border text-xs font-medium flex items-center gap-1.5 ${importShowFilters ? "bg-primary text-white border-primary" : "bg-white dark:bg-darksurface border-slate-200 dark:border-slate-700"}`}>
+                  <Filter size={14} /> ফিল্টার
+                </button>
+              </div>
+              {importShowFilters && (
+                <div className="grid grid-cols-3 gap-2">
+                  <select value={importEducation} onChange={(e) => { setImportEducation(e.target.value); setImportPage(1); }} className="h-9 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs">
+                    <option value="">সব Education</option>
+                    {EDUCATION_LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
+                  </select>
+                  <select value={importSubject} onChange={(e) => { setImportSubject(e.target.value); setImportPage(1); }} className="h-9 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs">
+                    <option value="">সব Subject</option>
+                    {subjects?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                  <select value={importType} onChange={(e) => { setImportType(e.target.value); setImportPage(1); }} className="h-9 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs">
+                    <option value="">সব Type</option>
+                    {Object.entries(TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                </div>
+              )}
+            </div>
+
+            <div className="px-5 py-2 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs">
+              <div className="flex items-center gap-2">
+                <button onClick={selectImportPage} className="px-3 py-1.5 rounded-lg bg-primary/10 text-primary font-bold">এই পেজের সব</button>
+                {importSelectedCount > 0 && (
+                  <button onClick={clearImportSelection} className="px-3 py-1.5 rounded-lg bg-danger/10 text-danger font-bold">ক্লিয়ার ({importSelectedCount})</button>
+                )}
+              </div>
+              <div className="font-bold text-primary">নির্বাচিত: {importSelectedCount}</div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4">
+              {importLoading ? (
+                <div className="flex justify-center py-10"><Loader2 className="animate-spin text-primary" size={28} /></div>
+              ) : importData?.questions?.length === 0 ? (
+                <div className="text-center py-10 text-textsecondary text-sm">কোনো প্রশ্ন পাওয়া যায়নি</div>
+              ) : (
+                <div className="space-y-2">
+                  {importData.questions.map((q) => {
+                    const isSelected = importSelected[q.id];
+                    return (
+                      <div key={q.id} onClick={() => toggleImportSelect(q.id)} className={`p-3 rounded-xl border-2 cursor-pointer transition ${isSelected ? "border-primary bg-primary/5" : "border-slate-200 dark:border-slate-700 hover:border-primary/40"}`}>
+                        <div className="flex items-start gap-3">
+                          <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 mt-0.5 ${isSelected ? "bg-primary border-primary" : "border-slate-300 dark:border-slate-600"}`}>
+                            {isSelected && <CheckCircle2 size={14} className="text-white" />}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="text-sm font-medium line-clamp-2 mb-2">{q.question_text}</div>
+                            <div className="flex flex-wrap gap-1.5 text-[10px]">
+                              <span className="px-1.5 py-0.5 rounded bg-primary/10 text-primary font-bold">{q.education_level}</span>
+                              {q.subjects?.name && <span className="px-1.5 py-0.5 rounded bg-accent/10 text-accent font-bold">{q.subjects.name}</span>}
+                              <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 font-bold">{TYPE_LABELS[q.question_type]}</span>
+                              <span className="px-1.5 py-0.5 rounded bg-warning/10 text-warning font-bold">{q.marks} marks</span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              {importData?.pagination && importData.pagination.total_pages > 1 && (
+                <div className="flex items-center justify-between mt-4 text-sm">
+                  <button onClick={() => setImportPage(importPage - 1)} disabled={importPage <= 1} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs disabled:opacity-40">পূর্ববর্তী</button>
+                  <span className="text-textsecondary text-xs">পেজ {importData.pagination.page} / {importData.pagination.total_pages}</span>
+                  <button onClick={() => setImportPage(importPage + 1)} disabled={importPage >= importData.pagination.total_pages} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs disabled:opacity-40">পরবর্তী</button>
+                </div>
+              )}
+            </div>
+
+            <div className="px-5 py-4 border-t border-slate-200 dark:border-slate-700 flex gap-2">
+              <button onClick={() => setShowImportModal(false)} className="flex-1 h-12 rounded-xl bg-slate-100 dark:bg-slate-700 text-sm font-semibold">বাতিল</button>
+              <button onClick={addQuestionsFromBank} disabled={importSelectedCount === 0} className="flex-1 h-12 rounded-xl bg-gradient-to-r from-primary to-secondary text-white text-sm font-bold flex items-center justify-center gap-2 shadow-lg shadow-primary/30 disabled:opacity-50">
+                <Plus size={16} /> {importSelectedCount}টি যোগ করুন
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </AdminLayout>
   );
 }

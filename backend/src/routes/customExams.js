@@ -8,6 +8,7 @@ const router = express.Router();
 
 // Create
 router.post("/", authRequired, ctrl.createCustomExam);
+router.post("/from-question-bank", authRequired, ctrl.createCustomExamFromBank);
 
 // List my exams
 router.get("/mine", authRequired, lbCtrl.listMyCustomExams);

@@ -4,9 +4,8 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import {
-  Loader2, CheckCircle2, XCircle, MinusCircle, Award, Clock,
-  RotateCcw, Home, Trophy, TrendingUp, Crown, Medal,
-  Share2, Copy, EyeOff, Users, ChevronLeft,
+  Loader2, CheckCircle2, XCircle, MinusCircle, Trophy, Clock,
+  Share2, EyeOff, Users, ChevronLeft, Home, TrendingUp,
 } from "lucide-react";
 import UserLayout from "@/components/layout/UserLayout";
 import api from "@/lib/api";
@@ -42,32 +41,22 @@ function CustomResultContent() {
   if (error || !data) {
     return (
       <UserLayout title="Result">
-        <div className="bg-danger/10 text-danger p-4 rounded-xl text-center">
-          ফলাফল পাওয়া যায়নি
-        </div>
+        <div className="bg-danger/10 text-danger p-4 rounded-xl text-center">ফলাফল পাওয়া যায়নি</div>
       </UserLayout>
     );
   }
 
-  const { attempt, exam, percentage, rank, total_participants, can_see_result, is_creator, questions } = data;
-
+  const { attempt, exam, percentage, rank, total_participants, can_see_result, questions } = data;
   const gradeInfo =
-    percentage >= 80
-      ? { label: "চমৎকার!", emoji: "🏆", color: "from-yellow-400 to-orange-500" }
-      : percentage >= 60
-      ? { label: "ভালো!", emoji: "🎯", color: "from-blue-500 to-indigo-500" }
-      : percentage >= 40
-      ? { label: "মাঝারি", emoji: "📚", color: "from-purple-500 to-pink-500" }
-      : { label: "আরো চেষ্টা করুন", emoji: "💪", color: "from-rose-500 to-red-500" };
+    percentage >= 80 ? { label: "চমৎকার!", emoji: "🏆", color: "from-yellow-400 to-orange-500" }
+    : percentage >= 60 ? { label: "ভালো!", emoji: "🎯", color: "from-blue-500 to-indigo-500" }
+    : percentage >= 40 ? { label: "মাঝারি", emoji: "📚", color: "from-purple-500 to-pink-500" }
+    : { label: "আরো চেষ্টা করুন", emoji: "💪", color: "from-rose-500 to-red-500" };
 
   function shareResult() {
     const text = `আমি "${exam.title}" পরীক্ষায় ${attempt.score} নম্বর পেয়েছি! র‍্যাঙ্ক #${rank} / ${total_participants} 🏆`;
     if (navigator.share) {
-      navigator.share({
-        title: "Exam Result",
-        text,
-        url: `${window.location.origin}/q/${exam.code}`,
-      }).catch(() => {});
+      navigator.share({ title: "Exam Result", text, url: `${window.location.origin}/q/${exam.code}` }).catch(() => {});
     } else {
       navigator.clipboard.writeText(`${text}\n${window.location.origin}/q/${exam.code}`);
       toast.success("Result কপি হয়েছে!");
@@ -80,7 +69,6 @@ function CustomResultContent() {
         <ChevronLeft size={16} /> Leaderboard
       </Link>
 
-      {/* Hero Score Card */}
       <div className={`bg-gradient-to-br ${gradeInfo.color} rounded-card-lg p-6 text-white shadow-xl mb-4 relative overflow-hidden`}>
         <div className="absolute top-0 right-0 w-40 h-40 rounded-full bg-white/10 -mr-16 -mt-16" />
         <div className="absolute bottom-0 left-0 w-32 h-32 rounded-full bg-white/10 -ml-12 -mb-12" />
@@ -106,7 +94,6 @@ function CustomResultContent() {
         </div>
       </div>
 
-      {/* Stats */}
       <div className="grid grid-cols-3 gap-3 mb-4">
         <div className="bg-white dark:bg-darksurface rounded-card p-4 text-center shadow-card border border-slate-100 dark:border-slate-700">
           <div className="w-10 h-10 rounded-full bg-success/10 flex items-center justify-center mx-auto mb-2">
@@ -131,7 +118,6 @@ function CustomResultContent() {
         </div>
       </div>
 
-      {/* Time info */}
       <div className="bg-white dark:bg-darksurface rounded-card p-4 shadow-card border border-slate-100 dark:border-slate-700 mb-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
@@ -139,20 +125,14 @@ function CustomResultContent() {
           </div>
           <div>
             <div className="text-xs text-textsecondary">সময় লেগেছে</div>
-            <div className="font-bold text-textprimary dark:text-darktext">
-              {formatDuration(attempt.time_taken)}
-            </div>
+            <div className="font-bold text-textprimary dark:text-darktext">{formatDuration(attempt.time_taken)}</div>
           </div>
         </div>
-        <button
-          onClick={shareResult}
-          className="h-10 px-4 rounded-xl bg-primary text-white text-xs font-bold flex items-center gap-2"
-        >
+        <button onClick={shareResult} className="h-10 px-4 rounded-xl bg-primary text-white text-xs font-bold flex items-center gap-2">
           <Share2 size={14} /> Share
         </button>
       </div>
 
-      {/* Result Not Visible */}
       {!can_see_result && (
         <div className="bg-warning/10 border-2 border-warning/40 rounded-card p-4 mb-4 flex items-start gap-3">
           <EyeOff size={20} className="text-warning shrink-0 mt-0.5" />
@@ -160,15 +140,12 @@ function CustomResultContent() {
             <div className="font-bold text-warning mb-1">উত্তর ও ব্যাখ্যা এখনো প্রকাশিত হয়নি</div>
             <p className="text-xs text-textsecondary leading-relaxed">
               {exam.result_visibility === "after_all_submit" && "সবাই পরীক্ষা শেষ করলে সঠিক উত্তর ও ব্যাখ্যা দেখা যাবে।"}
-              {exam.result_visibility === "manual" && (
-                is_creator ? "আপনি Leaderboard থেকে Publish করলে সবাই দেখতে পারবে।" : "Creator ফলাফল প্রকাশ করলে দেখা যাবে।"
-              )}
+              {exam.result_visibility === "manual" && "Creator ফলাফল প্রকাশ করলে দেখা যাবে।"}
             </p>
           </div>
         </div>
       )}
 
-      {/* Question-wise */}
       {can_see_result && questions?.length > 0 && (
         <div className="mb-4">
           <div className="flex items-center gap-2 mb-3">
@@ -179,37 +156,21 @@ function CustomResultContent() {
             {questions.map((q) => {
               const isCorrect = q.is_correct;
               const isWrong = q.selected_answer !== null && !q.is_correct;
-              const isUnans = q.selected_answer === null;
               return (
-                <div
-                  key={q.id}
-                  className={`bg-white dark:bg-darksurface rounded-card shadow-card border-l-4 overflow-hidden ${
-                    isCorrect
-                      ? "border-l-success border-y border-r border-slate-100 dark:border-slate-700"
-                      : isWrong
-                      ? "border-l-danger border-y border-r border-slate-100 dark:border-slate-700"
-                      : "border-l-warning border-y border-r border-slate-100 dark:border-slate-700"
-                  }`}
-                >
+                <div key={q.id} className={`bg-white dark:bg-darksurface rounded-card shadow-card border-l-4 overflow-hidden ${isCorrect ? "border-l-success border-y border-r border-slate-100 dark:border-slate-700" : isWrong ? "border-l-danger border-y border-r border-slate-100 dark:border-slate-700" : "border-l-warning border-y border-r border-slate-100 dark:border-slate-700"}`}>
                   <div className="p-4">
                     <div className="flex items-start gap-3 mb-3">
-                      <div className={`shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold text-white ${
-                        isCorrect ? "bg-success" : isWrong ? "bg-danger" : "bg-warning"
-                      }`}>
+                      <div className={`shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold text-white ${isCorrect ? "bg-success" : isWrong ? "bg-danger" : "bg-warning"}`}>
                         {isCorrect ? <CheckCircle2 size={18} /> : isWrong ? <XCircle size={18} /> : <MinusCircle size={18} />}
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 mb-1">
                           <span className="text-[11px] font-bold text-textsecondary">প্রশ্ন {q.number}</span>
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                            isCorrect ? "bg-success/10 text-success" : isWrong ? "bg-danger/10 text-danger" : "bg-warning/10 text-warning"
-                          }`}>
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${isCorrect ? "bg-success/10 text-success" : isWrong ? "bg-danger/10 text-danger" : "bg-warning/10 text-warning"}`}>
                             {isCorrect ? "সঠিক" : isWrong ? "ভুল" : "উত্তর দেননি"}
                           </span>
                         </div>
-                        <p className="text-[14px] font-medium text-textprimary dark:text-darktext leading-relaxed">
-                          {q.question_text}
-                        </p>
+                        <p className="text-[14px] font-medium text-textprimary dark:text-darktext leading-relaxed">{q.question_text}</p>
                       </div>
                     </div>
 
@@ -223,14 +184,8 @@ function CustomResultContent() {
                         const isCorrectOpt = q.correct_answer === i;
                         let cls = "bg-slate-50 dark:bg-slate-800 border-transparent";
                         let badge = null;
-                        if (isCorrectOpt) {
-                          cls = "bg-success/10 border-success/40";
-                          badge = <span className="text-[10px] font-bold text-success bg-success/10 px-2 py-0.5 rounded-full shrink-0">✓ সঠিক</span>;
-                        }
-                        if (isSelected && !isCorrectOpt) {
-                          cls = "bg-danger/10 border-danger/40";
-                          badge = <span className="text-[10px] font-bold text-danger bg-danger/10 px-2 py-0.5 rounded-full shrink-0">✗ আপনার</span>;
-                        }
+                        if (isCorrectOpt) { cls = "bg-success/10 border-success/40"; badge = <span className="text-[10px] font-bold text-success bg-success/10 px-2 py-0.5 rounded-full shrink-0">✓ সঠিক</span>; }
+                        if (isSelected && !isCorrectOpt) { cls = "bg-danger/10 border-danger/40"; badge = <span className="text-[10px] font-bold text-danger bg-danger/10 px-2 py-0.5 rounded-full shrink-0">✗ আপনার</span>; }
                         return (
                           <div key={i} className={`text-[13px] p-2.5 rounded-xl border flex items-center gap-2.5 ${cls}`}>
                             <span className="w-6 h-6 rounded-full bg-white dark:bg-slate-700 flex items-center justify-center text-[11px] font-bold shrink-0">
@@ -257,18 +212,11 @@ function CustomResultContent() {
         </div>
       )}
 
-      {/* Action Buttons */}
       <div className="grid grid-cols-2 gap-2 mb-6">
-        <Link
-          href={`/q/${code}/leaderboard`}
-          className="h-12 rounded-btn bg-white dark:bg-darksurface border-2 border-slate-200 dark:border-slate-700 text-sm font-semibold flex items-center justify-center gap-2"
-        >
+        <Link href={`/q/${code}/leaderboard`} className="h-12 rounded-btn bg-white dark:bg-darksurface border-2 border-slate-200 dark:border-slate-700 text-sm font-semibold flex items-center justify-center gap-2">
           <Trophy size={16} className="text-warning" /> Leaderboard
         </Link>
-        <Link
-          href="/custom-exam"
-          className="h-12 rounded-btn bg-gradient-to-r from-primary to-secondary text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-lg shadow-primary/30"
-        >
+        <Link href="/custom-exam" className="h-12 rounded-btn bg-gradient-to-r from-primary to-secondary text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-lg shadow-primary/30">
           <Home size={16} /> আমার Exams
         </Link>
       </div>
@@ -278,11 +226,7 @@ function CustomResultContent() {
 
 export default function CustomResultPage() {
   return (
-    <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center bg-background dark:bg-darkbg">
-        <Loader2 className="animate-spin text-primary" size={32} />
-      </div>
-    }>
+    <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-background dark:bg-darkbg"><Loader2 className="animate-spin text-primary" size={32} /></div>}>
       <CustomResultContent />
     </Suspense>
   );

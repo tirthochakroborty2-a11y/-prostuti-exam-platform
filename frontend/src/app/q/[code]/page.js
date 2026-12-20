@@ -6,25 +6,18 @@ import Link from "next/link";
 import {
   Loader2, Users, Clock, FileText, Play, Lock, Globe, Mail,
   Crown, Calendar, CheckCircle2, AlertCircle, Trophy, Share2,
-  Copy, Eye, ChevronRight, Radio, Sparkles, ShieldCheck,
+  Copy, Eye, ChevronRight, Radio, Sparkles, ShieldCheck, Plus, Trash2,
 } from "lucide-react";
 import UserLayout from "@/components/layout/UserLayout";
 import Modal from "@/components/common/Modal";
+import QuestionBankImportModal from "@/components/exam/QuestionBankImportModal";
 import api from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import toast from "react-hot-toast";
 import { getErrorMessage, formatDate, formatDateTime } from "@/lib/utils";
 
-const ACCESS_LABELS = {
-  public: "পাবলিক",
-  private: "প্রাইভেট",
-  email_selected: "ইমেইল সিলেক্টেড",
-};
-const ACCESS_COLORS = {
-  public: "from-emerald-500 to-teal-500",
-  private: "from-amber-500 to-orange-500",
-  email_selected: "from-purple-500 to-pink-500",
-};
+const ACCESS_LABELS = { public: "পাবলিক", private: "প্রাইভেট", email_selected: "ইমেইল সিলেক্টেড" };
+const ACCESS_COLORS = { public: "from-emerald-500 to-teal-500", private: "from-amber-500 to-orange-500", email_selected: "from-purple-500 to-pink-500" };
 
 function JoinPageContent() {
   const { code } = useParams();
@@ -34,10 +27,11 @@ function JoinPageContent() {
   const [showAccessModal, setShowAccessModal] = useState(false);
   const [accessCode, setAccessCode] = useState("");
   const [joining, setJoining] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(null);
 
   useEffect(() => {
     if (!loading && !user) {
-      // Redirect to login, come back after
       sessionStorage.setItem("redirect_after_login", `/q/${code}`);
       router.replace("/login");
     }
@@ -47,7 +41,7 @@ function JoinPageContent() {
     queryKey: ["custom-exam-by-code", code],
     queryFn: async () => (await api.get(`/custom-exams/code/${code}`)).data.data,
     enabled: !!user && !!code,
-    refetchInterval: 15000, // refresh every 15s to see new participants
+    refetchInterval: 15000,
   });
 
   const { data: participants } = useQuery({
@@ -55,6 +49,23 @@ function JoinPageContent() {
     queryFn: async () => (await api.get(`/custom-exams/code/${code}/participants`)).data.data,
     enabled: !!user && !!code,
     refetchInterval: 10000,
+  });
+
+  const { data: importedQuestions, refetch: refetchImported } = useQuery({
+    queryKey: ["custom-exam-imported-questions", exam?.id],
+    queryFn: async () => (await api.get(`/custom-exams/${exam.id}/questions`)).data.data,
+    enabled: !!user && !!exam?.id && exam?.creator_id === user?.id,
+  });
+
+  const removeMutation = useMutation({
+    mutationFn: ({ examId, qId }) => api.delete(`/custom-exams/${examId}/questions/${qId}`),
+    onSuccess: () => {
+      toast.success("প্রশ্ন সরানো হয়েছে");
+      refetchImported();
+      refetch();
+      setConfirmRemove(null);
+    },
+    onError: (e) => toast.error(getErrorMessage(e)),
   });
 
   async function handleJoin(needCode = false) {
@@ -90,11 +101,8 @@ function JoinPageContent() {
 
   function handleJoinClick() {
     if (!exam) return;
-    if (exam.access_type === "private" && !exam.joined) {
-      setShowAccessModal(true);
-    } else {
-      handleJoin(false);
-    }
+    if (exam.access_type === "private" && !exam.joined) setShowAccessModal(true);
+    else handleJoin(false);
   }
 
   if (loading || !user || isLoading) {
@@ -111,13 +119,8 @@ function JoinPageContent() {
         <div className="bg-danger/10 border border-danger/30 rounded-card-lg p-8 text-center">
           <AlertCircle size={48} className="mx-auto text-danger mb-3" />
           <h3 className="font-bold mb-2">Exam পাওয়া যায়নি</h3>
-          <p className="text-sm text-textsecondary mb-4">
-            Code ভুল অথবা exam বন্ধ হয়ে গেছে
-          </p>
-          <Link
-            href="/custom-exam"
-            className="inline-block px-5 py-2.5 rounded-xl bg-primary text-white text-sm font-bold"
-          >
+          <p className="text-sm text-textsecondary mb-4">Code ভুল অথবা exam বন্ধ হয়ে গেছে</p>
+          <Link href="/custom-exam" className="inline-block px-5 py-2.5 rounded-xl bg-primary text-white text-sm font-bold">
             আমার Custom Exam
           </Link>
         </div>
@@ -127,6 +130,7 @@ function JoinPageContent() {
 
   const accessColor = ACCESS_COLORS[exam.access_type] || "from-emerald-500 to-teal-500";
   const isCreator = exam.creator_id === user.id;
+  const totalImportedQuestions = importedQuestions?.length || 0;
 
   return (
     <UserLayout title="Custom Exam">
@@ -134,18 +138,13 @@ function JoinPageContent() {
         <ChevronRight size={16} className="rotate-180" /> Custom Exam
       </Link>
 
-      {/* Hero Exam Card */}
+      {/* Hero */}
       <div className={`relative bg-gradient-to-br ${accessColor} rounded-card-lg p-6 text-white shadow-xl mb-4 overflow-hidden`}>
         <div className="absolute -top-12 -right-12 w-40 h-40 rounded-full bg-white/10" />
         <div className="absolute -bottom-16 -left-12 w-36 h-36 rounded-full bg-white/10" />
-        <div className="absolute top-4 right-4 opacity-20">
-          <Sparkles size={60} />
-        </div>
         <div className="relative">
           <div className="flex items-center gap-2 mb-3">
-            <span className="px-2.5 py-1 rounded-full bg-white/20 backdrop-blur text-xs font-bold">
-              {ACCESS_LABELS[exam.access_type]}
-            </span>
+            <span className="px-2.5 py-1 rounded-full bg-white/20 backdrop-blur text-xs font-bold">{ACCESS_LABELS[exam.access_type]}</span>
             {exam.time_mode === "live" && (
               <span className="px-2.5 py-1 rounded-full bg-white/20 backdrop-blur text-xs font-bold flex items-center gap-1">
                 <Radio size={10} className="animate-pulse" /> LIVE
@@ -153,24 +152,18 @@ function JoinPageContent() {
             )}
           </div>
           <h1 className="text-2xl font-extrabold mb-1.5">{exam.title}</h1>
-          {exam.description && (
-            <p className="text-sm opacity-90 mb-3">{exam.description}</p>
-          )}
+          {exam.description && <p className="text-sm opacity-90 mb-3">{exam.description}</p>}
           <div className="flex items-center gap-2 text-xs opacity-90">
-            <Crown size={14} />
-            <span>Created by <strong>{exam.creator_name}</strong></span>
+            <Crown size={14} /> <span>Created by <strong>{exam.creator_name}</strong></span>
           </div>
           <div className="mt-4 flex items-center gap-2">
-            <code className="px-3 py-1.5 rounded-lg bg-white/20 backdrop-blur font-mono font-bold text-sm">
-              {exam.code}
-            </code>
+            <code className="px-3 py-1.5 rounded-lg bg-white/20 backdrop-blur font-mono font-bold text-sm">{exam.code}</code>
             <button
               onClick={() => {
                 navigator.clipboard.writeText(`${window.location.origin}/q/${exam.code}`);
                 toast.success("Link কপি হয়েছে!");
               }}
               className="p-2 rounded-lg bg-white/20 backdrop-blur hover:bg-white/30 transition"
-              title="Copy Link"
             >
               <Share2 size={14} />
             </button>
@@ -182,7 +175,7 @@ function JoinPageContent() {
       <div className="grid grid-cols-3 gap-3 mb-4">
         <div className="bg-white dark:bg-darksurface rounded-card p-3 text-center shadow-card border border-slate-100 dark:border-slate-700">
           <FileText size={18} className="mx-auto text-primary mb-1" />
-          <div className="text-xl font-bold">{exam.question_count}</div>
+          <div className="text-xl font-bold">{totalImportedQuestions}</div>
           <div className="text-[10px] text-textsecondary">প্রশ্ন</div>
         </div>
         <div className="bg-white dark:bg-darksurface rounded-card p-3 text-center shadow-card border border-slate-100 dark:border-slate-700">
@@ -197,46 +190,75 @@ function JoinPageContent() {
         </div>
       </div>
 
-      {/* Time Info */}
-      {exam.time_info && (
-        <div className="bg-primary/5 border-2 border-primary/20 rounded-card p-4 mb-4 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
-            <Calendar size={18} className="text-primary" />
+      {/* Import Questions (Creator only) */}
+      {isCreator && (
+        <div className="bg-white dark:bg-darksurface rounded-card-lg p-4 shadow-card border-2 border-primary/30 mb-4">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="font-bold flex items-center gap-2 text-sm">
+              <Sparkles size={16} className="text-primary" /> প্রশ্ন Import
+            </h3>
+            <button
+              onClick={() => setShowImportModal(true)}
+              className="h-10 px-4 rounded-input bg-gradient-to-r from-primary to-secondary text-white text-sm font-bold flex items-center gap-2 shadow-md"
+            >
+              <Plus size={14} /> প্রশ্ন Import
+            </button>
           </div>
-          <div className="flex-1">
-            <div className="text-xs font-semibold text-textsecondary">সময়সূচি</div>
-            <div className="text-sm font-bold text-textprimary dark:text-darktext">
-              {exam.time_info}
+          {totalImportedQuestions === 0 ? (
+            <div className="text-xs text-textsecondary bg-warning/10 border border-warning/30 rounded-xl p-3">
+              ⚠️ এখনো কোনো প্রশ্ন Import করা হয়নি। Exam চালু করার আগে প্রশ্ন Import করুন।
             </div>
-            {exam.time_mode === "scheduled" && exam.start_at && (
-              <div className="text-[11px] text-textsecondary mt-0.5">
-                {formatDateTime(exam.start_at)}
-              </div>
-            )}
-            {exam.time_mode === "live" && exam.end_at && (
-              <div className="text-[11px] text-textsecondary mt-0.5">
-                শেষ: {formatDateTime(exam.end_at)}
-              </div>
-            )}
-          </div>
+          ) : (
+            <div className="text-xs text-success bg-success/10 border border-success/30 rounded-xl p-3">
+              ✓ {totalImportedQuestions}টি প্রশ্ন Import করা হয়েছে
+            </div>
+          )}
+          {totalImportedQuestions > 0 && (
+            <div className="mt-3 space-y-2 max-h-60 overflow-y-auto">
+              {importedQuestions?.map((iq, idx) => (
+                <div key={iq.id} className="flex items-start gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800">
+                  <span className="w-6 h-6 rounded-full bg-primary/10 text-primary text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                    {idx + 1}
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-xs font-medium text-textprimary dark:text-darktext line-clamp-2">
+                      {iq.question_snapshot?.question_text}
+                    </div>
+                    <div className="text-[10px] text-textsecondary mt-0.5">
+                      {iq.marks} marks · {iq.question_snapshot?.question_type?.toUpperCase()}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setConfirmRemove(iq)}
+                    className="p-1.5 rounded-lg hover:bg-danger/10 text-danger shrink-0"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
-      {/* Join/Start Section */}
-      {exam.is_full && !exam.joined ? (
+      {/* Join/Start */}
+      {isCreator && totalImportedQuestions === 0 ? (
+        <div className="bg-warning/10 border-2 border-warning/30 rounded-card-lg p-5 text-center mb-4">
+          <AlertCircle size={32} className="mx-auto text-warning mb-2" />
+          <div className="font-bold text-warning">প্রশ্ন Import করুন</div>
+          <div className="text-xs text-textsecondary mt-1">
+            Exam চালু করার আগে Question Bank থেকে প্রশ্ন Import করতে হবে
+          </div>
+        </div>
+      ) : exam.is_full && !exam.joined ? (
         <div className="bg-danger/10 border-2 border-danger/30 rounded-card-lg p-5 text-center mb-4">
           <AlertCircle size={32} className="mx-auto text-danger mb-2" />
           <div className="font-bold text-danger">Exam Full</div>
-          <div className="text-xs text-textsecondary mt-1">
-            সর্বোচ্চ অংশগ্রহণকারী সীমায় পৌঁছে গেছে
-          </div>
         </div>
       ) : !exam.joined ? (
         <div className="bg-white dark:bg-darksurface rounded-card-lg p-5 shadow-card border border-slate-100 dark:border-slate-700 mb-4">
           <div className="text-center mb-4">
-            <div className="text-sm text-textsecondary mb-2">
-              এই exam-এ join করতে নিচের বাটনে ক্লিক করুন
-            </div>
+            <div className="text-sm text-textsecondary mb-2">এই exam-এ join করতে নিচের বাটনে ক্লিক করুন</div>
             {exam.access_type === "private" && (
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-warning/10 text-warning text-[11px] font-bold">
                 <Lock size={11} /> Access Code লাগবে
@@ -265,20 +287,7 @@ function JoinPageContent() {
               </div>
             </div>
           </div>
-
-          {exam.joined_status === "submitted" ? (
-            <div className="space-y-2">
-              <div className="text-center text-sm text-success font-bold py-2">
-                ✓ আপনি পরীক্ষা সম্পন্ন করেছেন
-              </div>
-              <Link
-                href={`/q/${code}/leaderboard`}
-                className="w-full h-14 rounded-btn bg-gradient-to-r from-success to-primary text-white font-bold text-base flex items-center justify-center gap-2 shadow-lg shadow-success/30"
-              >
-                <Trophy size={20} /> ফলাফল দেখুন
-              </Link>
-            </div>
-          ) : exam.can_start ? (
+          {exam.can_start ? (
             <button
               onClick={handleStart}
               className="w-full h-14 rounded-btn bg-gradient-to-r from-success to-primary text-white font-bold text-base flex items-center justify-center gap-2 shadow-lg shadow-success/30"
@@ -293,7 +302,7 @@ function JoinPageContent() {
         </div>
       )}
 
-      {/* Action Buttons */}
+      {/* Action buttons */}
       <div className="grid grid-cols-2 gap-2 mb-4">
         <Link
           href={`/q/${code}/leaderboard`}
@@ -316,25 +325,15 @@ function JoinPageContent() {
         <div className="bg-white dark:bg-darksurface rounded-card-lg p-5 shadow-card border border-slate-100 dark:border-slate-700 mb-4">
           <div className="flex items-center justify-between mb-4">
             <h3 className="font-bold flex items-center gap-2">
-              <Users size={18} className="text-primary" />
-              অংশগ্রহণকারী ({participants.total})
+              <Users size={18} className="text-primary" /> অংশগ্রহণকারী ({participants.total})
             </h3>
             <span className="text-[10px] text-textsecondary">Live</span>
           </div>
           <div className="space-y-2">
             {participants.participants.map((p) => (
-              <div
-                key={p.user_id}
-                className={`flex items-center gap-3 p-2 rounded-xl ${
-                  p.user_id === user.id ? "bg-primary/5 border border-primary/20" : ""
-                }`}
-              >
+              <div key={p.user_id} className={`flex items-center gap-3 p-2 rounded-xl ${p.user_id === user.id ? "bg-primary/5 border border-primary/20" : ""}`}>
                 <div className="w-9 h-9 rounded-full bg-gradient-to-br from-primary to-secondary text-white flex items-center justify-center font-bold text-sm shrink-0">
-                  {p.avatar ? (
-                    <img src={p.avatar} alt="" className="w-full h-full rounded-full object-cover" />
-                  ) : (
-                    p.name.charAt(0).toUpperCase()
-                  )}
+                  {p.avatar ? <img src={p.avatar} alt="" className="w-full h-full rounded-full object-cover" /> : p.name.charAt(0).toUpperCase()}
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-semibold truncate flex items-center gap-1.5">
@@ -349,11 +348,7 @@ function JoinPageContent() {
                     {p.status === "joined" ? "প্রস্তুত" : p.status === "started" ? "চলমান" : "সম্পন্ন"}
                   </div>
                 </div>
-                <div className={`w-2 h-2 rounded-full ${
-                  p.status === "submitted" ? "bg-success" :
-                  p.status === "started" ? "bg-warning animate-pulse" :
-                  "bg-slate-300"
-                }`} />
+                <div className={`w-2 h-2 rounded-full ${p.status === "submitted" ? "bg-success" : p.status === "started" ? "bg-warning animate-pulse" : "bg-slate-300"}`} />
               </div>
             ))}
           </div>
@@ -377,12 +372,7 @@ function JoinPageContent() {
           className="w-full h-14 px-4 rounded-input border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-center font-mono font-bold text-lg focus:border-primary outline-none"
         />
         <div className="mt-5 grid grid-cols-2 gap-2">
-          <button
-            onClick={() => setShowAccessModal(false)}
-            className="h-12 rounded-xl bg-slate-100 dark:bg-slate-700 text-sm font-semibold"
-          >
-            বাতিল
-          </button>
+          <button onClick={() => setShowAccessModal(false)} className="h-12 rounded-xl bg-slate-100 dark:bg-slate-700 text-sm font-semibold">বাতিল</button>
           <button
             onClick={() => handleJoin(true)}
             disabled={joining || !accessCode.trim()}
@@ -390,6 +380,37 @@ function JoinPageContent() {
           >
             {joining ? <Loader2 size={16} className="animate-spin" /> : <ShieldCheck size={16} />}
             Join করুন
+          </button>
+        </div>
+      </Modal>
+
+      {/* Import Questions Modal */}
+      {exam && (
+        <QuestionBankImportModal
+          open={showImportModal}
+          onClose={() => setShowImportModal(false)}
+          customExamId={exam.id}
+          onImported={() => { refetchImported(); refetch(); }}
+        />
+      )}
+
+      {/* Confirm Remove */}
+      <Modal
+        open={!!confirmRemove}
+        onClose={() => setConfirmRemove(null)}
+        icon={<AlertCircle size={28} />}
+        title="প্রশ্ন সরাবেন?"
+        subtitle={confirmRemove?.question_snapshot?.question_text?.slice(0, 80)}
+      >
+        <div className="grid grid-cols-2 gap-2">
+          <button onClick={() => setConfirmRemove(null)} className="h-12 rounded-xl bg-slate-100 dark:bg-slate-700 text-sm font-semibold">বাতিল</button>
+          <button
+            onClick={() => removeMutation.mutate({ examId: exam.id, qId: confirmRemove.id })}
+            disabled={removeMutation.isLoading}
+            className="h-12 rounded-xl bg-gradient-to-r from-danger to-red-600 text-white text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-60"
+          >
+            {removeMutation.isLoading ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
+            সরান
           </button>
         </div>
       </Modal>

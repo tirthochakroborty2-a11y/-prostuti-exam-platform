@@ -119,7 +119,7 @@ function ExamsContent() {
             {examTypeFilter === "live" ? "লাইভ পরীক্ষা" : "পরীক্ষা খুঁজুন"}
           </h2>
           <Link
-            href="/custom-exam/create"
+            href="/custom-exam"
             className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-purple-500 to-pink-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-md"
           >
             <Plus size={14} /> Custom Exam

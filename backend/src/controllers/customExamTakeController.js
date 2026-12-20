@@ -138,11 +138,8 @@ async function getCustomAttempt(req, res, next) {
 
     // Get questions (WITHOUT correct_answer!)
     const { data: cq } = await supabase
-      .from("custom_exam_questions")
-      .select(`
-        order_index,
-        questions(id, question_text, image_url, options_json, marks, negative_marks, difficulty)
-      `)
+      .from("custom_exam_questions_v2")
+      .select("id, question_bank_id, question_snapshot, marks, negative_marks, order_index")
       .eq("custom_exam_id", attempt.custom_exam_id)
       .order("order_index", { ascending: true });
 
@@ -155,18 +152,22 @@ async function getCustomAttempt(req, res, next) {
     const answerMap = {};
     (answers || []).forEach((a) => { answerMap[a.question_id] = a; });
 
-    const questions = (cq || []).map((row, idx) => ({
-      id: row.questions.id,
-      number: idx + 1,
-      question_text: row.questions.question_text,
-      image_url: row.questions.image_url,
-      options: row.questions.options_json,
-      marks: row.questions.marks,
-      negative_marks: row.questions.negative_marks,
-      difficulty: row.questions.difficulty,
-      selected_answer: answerMap[row.questions.id]?.selected_answer ?? null,
-      is_marked: answerMap[row.questions.id]?.is_marked ?? false,
-    }));
+    const questions = (cq || []).map((row, idx) => {
+      const snap = row.question_snapshot || {};
+      const qid = row.question_bank_id || row.id;
+      return {
+        id: qid,
+        number: idx + 1,
+        question_text: snap.question_text || "",
+        image_url: snap.question_image || null,
+        options: snap.options_json || [],
+        marks: Number(row.marks || snap.marks || 1),
+        negative_marks: Number(row.negative_marks || snap.negative_marks || 0),
+        difficulty: snap.difficulty || "medium",
+        selected_answer: answerMap[qid]?.selected_answer ?? null,
+        is_marked: answerMap[qid]?.is_marked ?? false,
+      };
+    });
 
     return success(
       res,
@@ -271,10 +272,22 @@ async function finalizeCustomAttempt(attemptId) {
 
   if (!attempt || attempt.status !== "in_progress") return;
 
+  // Get questions from v2 snapshot
   const { data: cq } = await supabase
-    .from("custom_exam_questions")
-    .select("questions(id, correct_answer, marks, negative_marks)")
+    .from("custom_exam_questions_v2")
+    .select("question_bank_id, question_snapshot, marks, negative_marks")
     .eq("custom_exam_id", attempt.custom_exam_id);
+
+  // Get actual correct answers from question_bank (server-side only)
+  const qIds = (cq || []).map((r) => r.question_bank_id).filter(Boolean);
+  let correctAnswerMap = {};
+  if (qIds.length > 0) {
+    const { data: bankQs } = await supabase
+      .from("question_bank")
+      .select("id, correct_answer")
+      .in("id", qIds);
+    (bankQs || []).forEach((q) => { correctAnswerMap[q.id] = q.correct_answer; });
+  }
 
   const { data: answers } = await supabase
     .from("custom_attempt_answers")
@@ -288,29 +301,32 @@ async function finalizeCustomAttempt(attemptId) {
   const updates = [];
 
   (cq || []).forEach((row) => {
-    const q = row.questions;
-    const ans = answerMap[q.id];
+    const qid = row.question_bank_id;
+    const correctAnswer = correctAnswerMap[qid];
+    const ans = answerMap[qid];
+    const qMarks = Number(row.marks || row.question_snapshot?.marks || 1);
+    const qNeg = Number(row.negative_marks || row.question_snapshot?.negative_marks || 0);
 
     if (!ans || ans.selected_answer === null || ans.selected_answer === undefined) {
       unanswered++;
       updates.push({
-        attempt_id: attemptId, question_id: q.id,
+        attempt_id: attemptId, question_id: qid,
         selected_answer: null, is_correct: null,
         is_marked: ans?.is_marked ?? false,
       });
-    } else if (ans.selected_answer === q.correct_answer) {
+    } else if (ans.selected_answer === correctAnswer) {
       correct++;
-      score += Number(q.marks || 0);
+      score += qMarks;
       updates.push({
-        attempt_id: attemptId, question_id: q.id,
+        attempt_id: attemptId, question_id: qid,
         selected_answer: ans.selected_answer, is_correct: true,
         is_marked: ans.is_marked ?? false,
       });
     } else {
       wrong++;
-      score -= Number(q.negative_marks || 0);
+      score -= qNeg;
       updates.push({
-        attempt_id: attemptId, question_id: q.id,
+        attempt_id: attemptId, question_id: qid,
         selected_answer: ans.selected_answer, is_correct: false,
         is_marked: ans.is_marked ?? false,
       });
@@ -467,13 +483,25 @@ async function getCustomResult(req, res, next) {
 
     // Questions + answers
     const { data: cq } = await supabase
-      .from("custom_exam_questions")
-      .select(`
-        order_index,
-        questions(id, question_text, image_url, options_json, correct_answer, explanation, marks, negative_marks)
-      `)
+      .from("custom_exam_questions_v2")
+      .select("question_bank_id, question_snapshot, marks, negative_marks, order_index")
       .eq("custom_exam_id", exam.id)
       .order("order_index", { ascending: true });
+
+    // Get correct answers from bank (only if result visible)
+    const rQIds = (cq || []).map((r) => r.question_bank_id).filter(Boolean);
+    let rCorrectMap = {};
+    let rExplanationMap = {};
+    if (rQIds.length > 0 && canSeeResult) {
+      const { data: bankQs } = await supabase
+        .from("question_bank")
+        .select("id, correct_answer, explanation")
+        .in("id", rQIds);
+      (bankQs || []).forEach((q) => {
+        rCorrectMap[q.id] = q.correct_answer;
+        rExplanationMap[q.id] = q.explanation;
+      });
+    }
 
     const { data: answers } = await supabase
       .from("custom_attempt_answers")
@@ -484,21 +512,22 @@ async function getCustomResult(req, res, next) {
     (answers || []).forEach((a) => { answerMap[a.question_id] = a; });
 
     const questions = (cq || []).map((row, idx) => {
-      const q = row.questions;
-      const ans = answerMap[q.id];
+      const snap = row.question_snapshot || {};
+      const qid = row.question_bank_id || row.id;
+      const ans = answerMap[qid];
       return {
         number: idx + 1,
-        id: q.id,
-        question_text: q.question_text,
-        image_url: q.image_url,
-        options: q.options_json,
-        marks: q.marks,
-        negative_marks: q.negative_marks,
+        id: qid,
+        question_text: snap.question_text || "",
+        image_url: snap.question_image || null,
+        options: snap.options_json || [],
+        marks: Number(row.marks || snap.marks || 1),
+        negative_marks: Number(row.negative_marks || snap.negative_marks || 0),
         selected_answer: ans?.selected_answer ?? null,
         is_correct: ans?.is_correct ?? null,
         is_marked: ans?.is_marked ?? false,
-        correct_answer: canSeeResult ? q.correct_answer : null,
-        explanation: canSeeResult ? q.explanation : null,
+        correct_answer: canSeeResult ? rCorrectMap[qid] : null,
+        explanation: canSeeResult ? rExplanationMap[qid] : null,
       };
     });
 

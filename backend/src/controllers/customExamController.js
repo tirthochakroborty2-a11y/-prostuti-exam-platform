@@ -399,8 +399,132 @@ async function joinCustomExam(req, res, next) {
   }
 }
 
+
+// ==================== CREATE CUSTOM EXAM FROM QUESTION BANK ====================
+
+async function createCustomExamFromBank(req, res, next) {
+  try {
+    const {
+      title, description, class_id, group_id, subject_ids,
+      part_id, chapter_ids, content_category,
+      duration, negative_marking, access_type, access_code,
+      invited_emails, time_mode, start_at, end_at,
+      window_start_at, window_end_at, result_visibility,
+      max_participants, question_ids,
+    } = req.body;
+
+    if (!title || !class_id || !duration || !question_ids?.length)
+      return error(res, "title, class_id, duration, question_ids প্রয়োজন", [], 400);
+
+    // Fetch questions from bank (public only)
+    const { data: questions, error: qErr } = await supabase
+      .from("question_bank")
+      .select("*")
+      .in("id", question_ids)
+      .eq("is_public", true)
+      .eq("status", "public");
+
+    if (qErr) throw qErr;
+    if (!questions?.length) return error(res, "কোনো public প্রশ্ন পাওয়া যায়নি", [], 400);
+
+    // Generate unique code
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let code;
+    for (let i = 0; i < 10; i++) {
+      let c = "QUIZ-";
+      for (let j = 0; j < 6; j++) c += chars.charAt(Math.floor(Math.random() * chars.length));
+      const { data: exists } = await supabase.from("custom_exams").select("id").eq("code", c).maybeSingle();
+      if (!exists) { code = c; break; }
+    }
+    if (!code) code = "QUIZ-" + Date.now().toString(36).toUpperCase();
+
+    const total_marks = questions.reduce((s, q) => s + Number(q.marks || 1), 0);
+
+    // Create custom exam
+    const { data: exam, error: exErr } = await supabase
+      .from("custom_exams")
+      .insert({
+        code,
+        access_code: access_type === "private" ? access_code : null,
+        access_type,
+        title,
+        description: description || null,
+        class_id,
+        group_id: group_id || null,
+        subject_ids: subject_ids || [],
+        part_id: part_id || null,
+        chapter_ids: chapter_ids || [],
+        content_category: "normal_practice",
+        question_count: questions.length,
+        duration: Number(duration),
+        negative_marking: Number(negative_marking || 0),
+        time_mode,
+        start_at: start_at || null,
+        end_at: end_at || null,
+        window_start_at: window_start_at || null,
+        window_end_at: window_end_at || null,
+        result_visibility: result_visibility || "immediate",
+        status: "active",
+        max_participants: max_participants ? Number(max_participants) : null,
+        creator_id: req.user.id,
+      })
+      .select("*")
+      .single();
+
+    if (exErr) throw exErr;
+
+    // Insert question snapshots (custom_exam_questions_v2)
+    const snaps = questions.map((q, idx) => ({
+      custom_exam_id: exam.id,
+      question_bank_id: q.id,
+      question_snapshot: {
+        id: q.id,
+        education_level: q.education_level,
+        group_name: q.group_name,
+        subject_id: q.subject_id,
+        paper: q.paper,
+        chapter_id: q.chapter_id,
+        question_type: q.question_type,
+        question_text: q.question_text,
+        question_image: q.question_image,
+        options_json: q.options_json,
+        marks: Number(q.marks || 1),
+        negative_marks: Number(q.negative_marks || 0),
+        difficulty: q.difficulty,
+        cq_passage: q.cq_passage,
+        cq_questions: q.cq_questions ? q.cq_questions.map((cq) => ({ question: cq.question, marks: cq.marks })) : null,
+        // SECURITY: no correct_answer, no explanation
+      },
+      marks: Number(q.marks || 1),
+      negative_marks: Number(q.negative_marks || 0),
+      order_index: idx,
+    }));
+
+    const { error: qInsErr } = await supabase.from("custom_exam_questions_v2").insert(snaps);
+    if (qInsErr) throw qInsErr;
+
+    // Insert invited emails if email_selected
+    if (access_type === "email_selected" && invited_emails?.length) {
+      const emailRows = invited_emails.map((e) => ({
+        custom_exam_id: exam.id,
+        email: e.toLowerCase().trim(),
+      }));
+      await supabase.from("custom_exam_emails").insert(emailRows);
+    }
+
+    // Auto-add creator as participant
+    await supabase.from("custom_exam_participants").insert({
+      custom_exam_id: exam.id,
+      user_id: req.user.id,
+    });
+
+    return success(res, { ...exam, share_link: `/q/${code}`, total_marks }, "Custom Exam তৈরি সফল!", 201);
+  } catch (e) { next(e); }
+}
+
 module.exports = {
   createCustomExam,
   getCustomExamByCode,
   joinCustomExam,
+  createCustomExamFromBank,
 };
