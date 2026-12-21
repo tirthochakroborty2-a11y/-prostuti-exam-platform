@@ -9,7 +9,15 @@ export function connectSocket() {
   const token = localStorage.getItem("access_token");
   if (!token) return null;
 
+  // Already connected
   if (socket && socket.connected) return socket;
+
+  // Already exists but disconnected — reconnect
+  if (socket && !socket.connected) {
+    socket.auth = { token };
+    socket.connect();
+    return socket;
+  }
 
   const API_URL =
     process.env.NEXT_PUBLIC_API_URL?.replace("/api", "") ||
@@ -22,6 +30,7 @@ export function connectSocket() {
     reconnection: true,
     reconnectionAttempts: 5,
     reconnectionDelay: 2000,
+    autoConnect: true,
   });
 
   socket.on("connect", () => console.log("🔌 Socket connected"));

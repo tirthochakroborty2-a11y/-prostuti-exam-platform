@@ -6,6 +6,7 @@ import { Mail, Lock, UserPlus, ShieldCheck } from "lucide-react";
 import AuthShell from "@/components/auth/AuthShell";
 import FormInput from "@/components/auth/FormInput";
 import SubmitButton from "@/components/auth/SubmitButton";
+import GoogleLoginButton from "@/components/auth/GoogleLoginButton";
 import api from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { getErrorMessage } from "@/lib/utils";
@@ -56,46 +57,28 @@ export default function LoginPage() {
       subtitle="আপনার অ্যাকাউন্টে লগইন করতে নিচের তথ্যগুলো দিন"
     >
       <form onSubmit={onSubmit} noValidate>
-        <FormInput
-          label="ইমেইল"
-          type="email"
-          name="email"
-          value={form.email}
-          onChange={onChange}
-          placeholder="আপনার ইমেইল লিখুন..."
-          error={errors.email}
-          autoComplete="email"
-          icon={Mail}
-        />
-        <FormInput
-          label="পাসওয়ার্ড"
-          type="password"
-          name="password"
-          value={form.password}
-          onChange={onChange}
-          placeholder="••••••••"
-          error={errors.password}
-          autoComplete="current-password"
-          icon={Lock}
-        />
+        <FormInput label="ইমেইল" type="email" name="email" value={form.email} onChange={onChange} placeholder="আপনার ইমেইল লিখুন..." error={errors.email} autoComplete="email" icon={Mail} />
+        <FormInput label="পাসওয়ার্ড" type="password" name="password" value={form.password} onChange={onChange} placeholder="••••••••" error={errors.password} autoComplete="current-password" icon={Lock} />
         <div className="flex justify-end mt-1.5 mb-4">
-          <Link
-            href="/forgot-password"
-            className="text-[12.5px] font-bold text-primary hover:text-primary-dark transition"
-          >
+          <Link href="/forgot-password" className="text-[12.5px] font-bold text-primary hover:text-primary-dark transition">
             পাসওয়ার্ড ভুলে গেছেন?
           </Link>
         </div>
         <SubmitButton loading={loading}>লগইন করুন</SubmitButton>
       </form>
 
+      {/* Divider */}
       <div className="flex items-center gap-3 my-4 text-[12px] font-bold text-slate-400">
         <div className="flex-1 h-px bg-slate-200 dark:bg-slate-700" />
         <span>অথবা</span>
         <div className="flex-1 h-px bg-slate-200 dark:bg-slate-700" />
       </div>
 
-      <div className="w-full min-h-[50px] rounded-[16px] bg-primary/5 border-[1.5px] border-primary/25 px-3.5 py-2.5 flex flex-wrap items-center justify-center gap-1.5 text-[13px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-primary/10 hover:border-primary/40 hover:-translate-y-[1px] transition-all">
+      {/* Google Login */}
+      <GoogleLoginButton />
+
+      {/* Register link */}
+      <div className="mt-4 w-full min-h-[50px] rounded-[16px] bg-primary/5 border-[1.5px] border-primary/25 px-3.5 py-2.5 flex flex-wrap items-center justify-center gap-1.5 text-[13px] font-semibold text-slate-700 dark:text-slate-300">
         <UserPlus size={15} className="text-primary" />
         <span>অ্যাকাউন্ট নেই?</span>
         <Link href="/register" className="text-primary font-extrabold hover:underline">

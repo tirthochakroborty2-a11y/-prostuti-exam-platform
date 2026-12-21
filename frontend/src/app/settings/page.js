@@ -232,6 +232,30 @@ export default function SettingsPage() {
           </div>
           <ChevronRight size={16} className="text-textsecondary" />
         </a>
+        <a href="/privacy" className="px-5 py-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition border-b border-slate-100 dark:border-slate-700">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
+              <Shield size={16} className="text-primary" />
+            </div>
+            <div className="text-left">
+              <div className="text-sm font-semibold">Privacy Policy</div>
+              <div className="text-[11px] text-textsecondary">গোপনীয়তা নীতি</div>
+            </div>
+          </div>
+          <ChevronRight size={16} className="text-textsecondary" />
+        </a>
+        <a href="/terms" className="px-5 py-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition border-b border-slate-100 dark:border-slate-700">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
+              <Shield size={16} className="text-primary" />
+            </div>
+            <div className="text-left">
+              <div className="text-sm font-semibold">Terms of Service</div>
+              <div className="text-[11px] text-textsecondary">ব্যবহারের শর্তাবলী</div>
+            </div>
+          </div>
+          <ChevronRight size={16} className="text-textsecondary" />
+        </a>
         <a href="/support" className="px-5 py-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 transition">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">

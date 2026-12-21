@@ -83,7 +83,16 @@ async function logout(req, res, next) {
   } catch (e) { next(e); }
 }
 
+
+async function googleAuth(req, res, next) {
+  try {
+    const result = await service.googleAuth(req.body, req);
+    return success(res, result, "Google লগইন সফল");
+  } catch (e) { next(e); }
+}
+
 module.exports = {
   register, login, forgotPassword, verifyOtp,
   resetPassword, refresh, logout,
+  googleAuth,
 };

@@ -11,5 +11,6 @@ router.post("/verify-otp", otpLimiter, ctrl.verifyOtp);
 router.post("/reset-password", authLimiter, ctrl.resetPassword);
 router.post("/refresh-token", ctrl.refresh);
 router.post("/logout", ctrl.logout);
+router.post("/google-auth", ctrl.googleAuth);
 
 module.exports = router;

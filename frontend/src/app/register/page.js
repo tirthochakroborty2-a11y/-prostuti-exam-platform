@@ -2,10 +2,11 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { User, Mail, Lock, ShieldCheck, CheckCircle2, ArrowRight } from "lucide-react";
+import { User, Mail, Lock, ShieldCheck, CheckCircle2 } from "lucide-react";
 import AuthShell from "@/components/auth/AuthShell";
 import FormInput from "@/components/auth/FormInput";
 import SubmitButton from "@/components/auth/SubmitButton";
+import GoogleLoginButton from "@/components/auth/GoogleLoginButton";
 import api from "@/lib/api";
 import { getErrorMessage } from "@/lib/utils";
 import toast from "react-hot-toast";
@@ -15,12 +16,7 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState({});
   const [agree, setAgree] = useState(false);
-  const [form, setForm] = useState({
-    name: "",
-    email: "",
-    password: "",
-    confirmPassword: "",
-  });
+  const [form, setForm] = useState({ name: "", email: "", password: "", confirmPassword: "" });
 
   function onChange(e) {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -71,7 +67,7 @@ export default function RegisterPage() {
       });
       toast.success("রেজিস্ট্রেশন সফল! OTP পাঠানো হয়েছে।");
       localStorage.setItem("verify_email", form.email.trim().toLowerCase());
-      router.push(`/otp-verify?purpose=verify&email=${encodeURIComponent(form.email.trim().toLowerCase())}`);
+      router.push("/otp-verify?purpose=verify");
     } catch (err) {
       toast.error(getErrorMessage(err));
     } finally {
@@ -82,111 +78,46 @@ export default function RegisterPage() {
   const strength = getStrength();
 
   return (
-    <AuthShell
-      title1="নতুন"
-      title2="অ্যাকাউন্ট"
-      subtitle="আজই যুক্ত হোন এবং শেখা শুরু করুন"
-    >
+    <AuthShell title1="নতুন" title2="অ্যাকাউন্ট" subtitle="আজই যুক্ত হোন এবং শেখা শুরু করুন">
       <form onSubmit={onSubmit} noValidate>
-        <FormInput
-          label="পূর্ণ নাম"
-          name="name"
-          value={form.name}
-          onChange={onChange}
-          placeholder="আপনার পুরো নাম লিখুন"
-          error={errors.name}
-          autoComplete="name"
-          icon={User}
-        />
-        <FormInput
-          label="ইমেইল"
-          type="email"
-          name="email"
-          value={form.email}
-          onChange={onChange}
-          placeholder="আপনার জিমেইল অ্যাড্রেস"
-          error={errors.email}
-          autoComplete="email"
-          icon={Mail}
-        />
-        <FormInput
-          label="পাসওয়ার্ড"
-          type="password"
-          name="password"
-          value={form.password}
-          onChange={onChange}
-          placeholder="পাসওয়ার্ড দিন"
-          error={errors.password}
-          autoComplete="new-password"
-          icon={Lock}
-        />
+        <FormInput label="পূর্ণ নাম" name="name" value={form.name} onChange={onChange} placeholder="আপনার পুরো নাম লিখুন" error={errors.name} autoComplete="name" icon={User} />
+        <FormInput label="ইমেইল" type="email" name="email" value={form.email} onChange={onChange} placeholder="আপনার জিমেইল অ্যাড্রেস" error={errors.email} autoComplete="email" icon={Mail} />
+        <FormInput label="পাসওয়ার্ড" type="password" name="password" value={form.password} onChange={onChange} placeholder="পাসওয়ার্ড দিন" error={errors.password} autoComplete="new-password" icon={Lock} />
         {form.password && (
           <div className="mb-3 -mt-1">
             <div className="flex gap-1">
               {[1, 2, 3].map((i) => (
-                <div
-                  key={i}
-                  className={`h-1 flex-1 rounded-full transition-all ${
-                    i <= strength.level ? strength.color : "bg-slate-200 dark:bg-slate-700"
-                  }`}
-                />
+                <div key={i} className={`h-1 flex-1 rounded-full ${i <= strength.level ? strength.color : "bg-slate-200 dark:bg-slate-700"}`} />
               ))}
             </div>
-            <p className="text-[10.5px] text-textsecondary mt-1">
-              শক্তিমাত্রা: <span className="font-semibold">{strength.label}</span>
-            </p>
+            <p className="text-[10.5px] text-textsecondary mt-1">শক্তিমাত্রা: <span className="font-semibold">{strength.label}</span></p>
           </div>
         )}
-        <FormInput
-          label="পাসওয়ার্ড নিশ্চিত করুন"
-          type="password"
-          name="confirmPassword"
-          value={form.confirmPassword}
-          onChange={onChange}
-          placeholder="পুনরায় পাসওয়ার্ড"
-          error={errors.confirmPassword}
-          autoComplete="new-password"
-          icon={ShieldCheck}
-        />
+        <FormInput label="পাসওয়ার্ড নিশ্চিত করুন" type="password" name="confirmPassword" value={form.confirmPassword} onChange={onChange} placeholder="পুনরায় পাসওয়ার্ড" error={errors.confirmPassword} autoComplete="new-password" icon={ShieldCheck} />
         <label className="flex items-start gap-2 mb-3.5 text-[11.5px] text-textsecondary cursor-pointer">
-          <input
-            type="checkbox"
-            checked={agree}
-            onChange={(e) => {
-              setAgree(e.target.checked);
-              setErrors({ ...errors, agree: "" });
-            }}
-            className="mt-0.5 w-3.5 h-3.5 rounded border-slate-300 text-primary focus:ring-primary"
-          />
+          <input type="checkbox" checked={agree} onChange={(e) => { setAgree(e.target.checked); setErrors({ ...errors, agree: "" }); }} className="mt-0.5 w-3.5 h-3.5 rounded border-slate-300 text-primary" />
           <span className="leading-snug">
-            আমি{" "}
-            <Link href="/terms" className="text-primary underline font-bold">
-              শর্তাবলী
-            </Link>{" "}
-            ও{" "}
-            <Link href="/privacy" className="text-primary underline font-bold">
-              প্রাইভেসি পলিসি
-            </Link>{" "}
-            মেনে নিচ্ছি।
+            আমি <Link href="/terms" className="text-primary underline font-bold" target="_blank">শর্তাবলী</Link> ও <Link href="/privacy" className="text-primary underline font-bold" target="_blank">প্রাইভেসি পলিসি</Link> মেনে নিচ্ছি।
           </span>
         </label>
-        {errors.agree && (
-          <p className="text-[11px] text-danger -mt-2 mb-2 font-medium">⚠ {errors.agree}</p>
-        )}
+        {errors.agree && <p className="text-[11px] text-danger -mt-2 mb-2 font-medium">⚠ {errors.agree}</p>}
         <SubmitButton loading={loading}>রেজিস্ট্রেশন করুন</SubmitButton>
       </form>
 
-      <div className="mt-4 w-full min-h-[48px] rounded-[15px] bg-primary/5 border-[1.5px] border-primary/25 px-3 py-2.5 flex flex-wrap items-center justify-center gap-1.5 text-[13px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-primary/10 hover:border-primary/40 hover:-translate-y-[1px] transition-all">
-        <CheckCircle2 size={15} className="text-primary" />
-        <span>ইতিমধ্যেই অ্যাকাউন্ট আছে?</span>
-        <Link href="/login" className="text-primary font-extrabold hover:underline">
-          লগইন করুন
-        </Link>
+      {/* Divider */}
+      <div className="flex items-center gap-3 my-4 text-[12px] font-bold text-slate-400">
+        <div className="flex-1 h-px bg-slate-200 dark:bg-slate-700" />
+        <span>অথবা</span>
+        <div className="flex-1 h-px bg-slate-200 dark:bg-slate-700" />
       </div>
 
-      <div className="mt-3 flex items-center justify-center gap-1.5 text-[11.5px] font-semibold text-textsecondary">
-        <ShieldCheck size={13} className="text-success" />
-        <span>আপনার তথ্য সম্পূর্ণ নিরাপদ ও সুরক্ষিত।</span>
+      {/* Google */}
+      <GoogleLoginButton />
+
+      <div className="mt-4 w-full min-h-[48px] rounded-[15px] bg-primary/5 border-[1.5px] border-primary/25 px-3 py-2.5 flex flex-wrap items-center justify-center gap-1.5 text-[13px] font-semibold text-slate-700 dark:text-slate-300">
+        <CheckCircle2 size={15} className="text-primary" />
+        <span>ইতিমধ্যেই অ্যাকাউন্ট আছে?</span>
+        <Link href="/login" className="text-primary font-extrabold hover:underline">লগইন করুন</Link>
       </div>
     </AuthShell>
   );

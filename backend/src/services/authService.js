@@ -347,6 +347,91 @@ async function logout({ refresh_token }) {
   return { message: "লগআউট সফল" };
 }
 
+
+const { OAuth2Client } = require("google-auth-library");
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+
+async function googleAuth({ id_token }, req) {
+  if (!id_token) {
+    const err = new Error("id_token প্রয়োজন");
+    err.status = 400;
+    throw err;
+  }
+  
+  const ticket = await googleClient.verifyIdToken({
+    idToken: id_token,
+    audience: process.env.GOOGLE_CLIENT_ID,
+  });
+  const payload = ticket.getPayload();
+  const { email, name, picture, email_verified } = payload;
+  
+  if (!email_verified) {
+    const err = new Error("Google email verify হয়নি");
+    err.status = 400;
+    throw err;
+  }
+  
+  let user = await findUserByEmail(email.toLowerCase());
+  
+  if (!user) {
+    // Create new user
+    const { data: newUser, error: insertErr } = await supabase
+      .from("users")
+      .insert({
+        name: name || email.split("@")[0],
+        email: email.toLowerCase(),
+        google_id: payload.sub,
+        avatar: picture || null,
+        role: "user",
+        is_verified: true,
+        status: "active",
+      })
+      .select("*")
+      .single();
+    
+    if (insertErr) throw insertErr;
+    user = newUser;
+  } else {
+    // Update google_id + avatar if missing
+    if (!user.google_id || !user.avatar) {
+      await supabase
+        .from("users")
+        .update({ google_id: payload.sub, avatar: user.avatar || picture })
+        .eq("id", user.id);
+    }
+    if (!user.is_verified) {
+      await supabase
+        .from("users")
+        .update({ is_verified: true })
+        .eq("id", user.id);
+    }
+  }
+  
+  if (user.status === "blocked") {
+    const err = new Error("আপনার অ্যাকাউন্ট ব্লক করা হয়েছে");
+    err.status = 403;
+    throw err;
+  }
+  
+  const access_token = signAccessToken(user.id, user.role);
+  const refresh_token = signRefreshToken(user.id);
+  await createSession(user.id, refresh_token, req);
+  
+  return {
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      is_verified: true,
+      avatar: user.avatar,
+    },
+    access_token,
+    refresh_token,
+    is_new_user: !user,
+  };
+}
+
 module.exports = {
   registerUser,
   loginUser,
@@ -355,4 +440,5 @@ module.exports = {
   resetPassword,
   refreshSession,
   logout,
+  googleAuth,
 };
