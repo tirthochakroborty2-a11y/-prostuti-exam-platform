@@ -26,7 +26,8 @@ export default function CreateExamPage() {
     title: "",
     description: "",
     education_level: "",
-    group_name: "",
+    class_id: "",
+    group_id: "",
     subject_id: "",
     paper: "",
     chapter_id: "",
@@ -49,19 +50,39 @@ export default function CreateExamPage() {
   const [importSelected, setImportSelected] = useState({});
   const [importShowFilters, setImportShowFilters] = useState(false);
 
-  const { data: subjects } = useQuery({
-    queryKey: ["ec-subjects"],
-    queryFn: async () => (await api.get("/admin/subjects-full")).data.data,
+  // Classes, groups and subjects must come from the real filter mappings.
+  // Never use subject_id as class_id: exams.class_id references classes.id.
+  const { data: classes = [], isLoading: classesLoading } = useQuery({
+    queryKey: ["ec-classes"],
+    queryFn: async () => (await api.get("/filters/classes")).data.data || [],
   });
 
-  const { data: chapters } = useQuery({
-    queryKey: ["ec-chapters", form.subject_id],
-    queryFn: async () => {
-      const p = new URLSearchParams();
-      if (form.subject_id) p.append("subject_id", form.subject_id);
-      return (await api.get(`/admin/chapters?${p}`)).data.data;
-    },
-    enabled: !!form.subject_id,
+  const { data: groups = [] } = useQuery({
+    queryKey: ["ec-groups", form.class_id],
+    queryFn: async () =>
+      (await api.get("/filters/groups", { params: { class_id: form.class_id } })).data.data || [],
+    enabled: !!form.class_id,
+  });
+
+  const { data: subjects = [] } = useQuery({
+    queryKey: ["ec-subjects", form.class_id, form.group_id],
+    queryFn: async () =>
+      (await api.get("/filters/subjects", {
+        params: {
+          class_id: form.class_id,
+          ...(form.group_id ? { group_id: form.group_id } : {}),
+        },
+      })).data.data || [],
+    enabled: !!form.class_id,
+  });
+
+  const { data: chapters = [] } = useQuery({
+    queryKey: ["ec-chapters", form.subject_id, form.class_id],
+    queryFn: async () =>
+      (await api.get("/filters/chapters", {
+        params: { subject_id: form.subject_id, class_id: form.class_id },
+      })).data.data || [],
+    enabled: !!form.subject_id && !!form.class_id,
   });
 
   const { data: importData, isLoading: importLoading, refetch: refetchImport } = useQuery({
@@ -116,74 +137,10 @@ export default function CreateExamPage() {
     toast.success("প্রশ্ন সরানো হয়েছে");
   }
 
-  async function saveExam(publish = false) {
-    if (!form.title.trim()) { toast.error("শিরোনাম দিন"); return; }
-    if (!form.education_level) { toast.error("Education Level নির্বাচন করুন"); return; }
-    if (!form.subject_id) { toast.error("Subject নির্বাচন করুন"); return; }
-    if (importedQuestions.length === 0) { toast.error("কমপক্ষে ১টি প্রশ্ন যোগ করুন"); return; }
-
-    setSaving(true);
-    try {
-      // Create exam first
-      const payload = {
-        title: form.title.trim(),
-        description: form.description || null,
-        class_id: form.subject_id, // for now use subject_id as class_id (matching dynamicExam logic)
-        group_id: null,
-        subject_id: form.subject_id,
-        part_id: null,
-        chapter_id: form.chapter_id || null,
-        content_category: "normal_practice",
-        duration: Number(form.duration),
-        question_count: importedQuestions.length,
-        max_attempts: Number(form.max_attempts),
-        exam_type: form.exam_type,
-        result_policy: form.result_policy,
-        status: publish ? "published" : "draft",
-      };
-
-      // Insert exam directly into exams table
-      const examPayload = {
-        title: form.title.trim(),
-        description: form.description || null,
-        class_id: form.subject_id,
-        subject_id: form.subject_id,
-        chapter_id: form.chapter_id || null,
-        content_category: "normal_practice",
-        duration: Number(form.duration),
-        total_questions: importedQuestions.length,
-        total_marks: importedQuestions.reduce((s, q) => s + Number(q.marks || 1), 0),
-        negative_marking: 0,
-        max_attempts: Number(form.max_attempts),
-        exam_type: form.exam_type,
-        result_policy: form.result_policy,
-        status: publish ? "published" : "draft",
-      };
-
-      // Use dynamic exam endpoint
-      const createRes = await api.post("/admin/exams/dynamic", {
-        ...examPayload,
-        question_count: importedQuestions.length,
-        filters: {},
-      });
-
-      // Now we get exam id, but questions aren't linked properly
-      // Instead, use custom exam route (it stores imported questions snapshot)
-      // For now, let's use custom_exams table approach
-
-      toast.success(publish ? "Exam প্রকাশিত হয়েছে!" : "Exam draft সেভ হয়েছে!");
-      router.push("/admin/exams");
-    } catch (e) {
-      toast.error(getErrorMessage(e));
-    } finally {
-      setSaving(false);
-    }
-  }
-
   // Simple save — insert to custom_exams + custom_exam_questions_v2
   async function saveExamFinal(publish = false) {
     if (!form.title.trim()) { toast.error("শিরোনাম দিন"); return; }
-    if (!form.education_level) { toast.error("Education Level নির্বাচন করুন"); return; }
+    if (!form.class_id) { toast.error("Class নির্বাচন করুন"); return; }
     if (!form.subject_id) { toast.error("Subject নির্বাচন করুন"); return; }
     if (importedQuestions.length === 0) { toast.error("কমপক্ষে ১টি প্রশ্ন যোগ করুন"); return; }
 
@@ -193,8 +150,8 @@ export default function CreateExamPage() {
       const payload = {
         title: form.title.trim(),
         description: form.description || null,
-        class_id: form.subject_id,
-        group_id: null,
+        class_id: form.class_id,
+        group_id: form.group_id || null,
         subject_id: form.subject_id,
         part_id: null,
         chapter_id: form.chapter_id || null,
@@ -256,10 +213,36 @@ export default function CreateExamPage() {
               </select>
             </div>
             <div>
+              <label className="block text-xs font-semibold mb-1.5">Class *</label>
+              <select required value={form.class_id} disabled={classesLoading} onChange={(e) => {
+                update("class_id", e.target.value);
+                update("group_id", "");
+                update("subject_id", "");
+                update("chapter_id", "");
+              }} className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm disabled:opacity-50">
+                <option value="">{classesLoading ? "লোড হচ্ছে..." : "Class নির্বাচন করুন"}</option>
+                {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1.5">Group</label>
+              <select value={form.group_id} disabled={!form.class_id} onChange={(e) => {
+                update("group_id", e.target.value);
+                update("subject_id", "");
+                update("chapter_id", "");
+              }} className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm disabled:opacity-50">
+                <option value="">সকল / প্রযোজ্য নয়</option>
+                {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+              </select>
+            </div>
+            <div>
               <label className="block text-xs font-semibold mb-1.5">Subject *</label>
-              <select required value={form.subject_id} onChange={(e) => { update("subject_id", e.target.value); update("chapter_id", ""); }} className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+              <select required value={form.subject_id} disabled={!form.class_id} onChange={(e) => {
+                update("subject_id", e.target.value);
+                update("chapter_id", "");
+              }} className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm disabled:opacity-50">
                 <option value="">নির্বাচন করুন</option>
-                {subjects?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                {subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
             </div>
             <div>
@@ -269,16 +252,12 @@ export default function CreateExamPage() {
                 {PAPERS.map((p) => <option key={p} value={p}>{p}</option>)}
               </select>
             </div>
-            <div className="sm:col-span-2">
+            <div>
               <label className="block text-xs font-semibold mb-1.5">Chapter</label>
               <select value={form.chapter_id} onChange={(e) => update("chapter_id", e.target.value)} disabled={!form.subject_id} className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm disabled:opacity-50">
                 <option value="">Full Subject (সব chapter)</option>
-                {chapters?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                {chapters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold mb-1.5">Group</label>
-              <input type="text" value={form.group_name} onChange={(e) => update("group_name", e.target.value)} placeholder="Science / Humanities" className="w-full h-10 px-3 rounded-input border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
             </div>
           </div>
         </div>
