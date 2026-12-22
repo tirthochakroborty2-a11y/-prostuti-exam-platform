@@ -2,7 +2,7 @@
   "name": "Prostuti",
   "short_name": "Prostuti",
   "description": "HSC, SSC ও Admission পরীক্ষার প্রস্তুতি প্ল্যাটফর্ম",
-  "start_url": "/home",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
